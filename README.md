@@ -1,0 +1,25 @@
+# Pulso Linux
+
+**Rendimiento para todos.**
+
+Pulso Linux es un sistema operativo gratuito basado en
+[Void Linux](https://voidlinux.org) (edición glibc). Hereda la filosofía
+de [Lázaro Linux](https://github.com/Entropio1984/lazaro-linux): se
+instala desde una memoria USB, en español, con pocas preguntas, y deja el
+equipo listo para usar, desde computadores viejos hasta equipos modernos.
+
+> **Todavía no se puede instalar.** El proyecto está en la fase 0:
+> pruebas de viabilidad sobre Void Linux antes de escribir el sistema.
+
+## Escritorios
+
+- **KDE Plasma** para equipos modernos (8 GB o más y tarjeta gráfica que
+  maneje Wayland).
+- **XFCE** para equipos de 2 a 8 GB, tarjetas NVIDIA Kepler y el modo
+  gráfico seguro.
+- **LXQt** para equipos con menos de 2 GB.
+
+## Licencia
+
+Pulso Linux se publica bajo la licencia GPL-3.0 (ver [LICENSE](LICENSE)).
+Los paquetes de Void Linux conservan cada uno su propia licencia.
