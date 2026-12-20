@@ -128,6 +128,30 @@ rc_conf HARDWARECLOCK UTC
 printf 'KEYMAP=%s\n' "$TECLADO" > /etc/vconsole.conf
 dato "rc.conf: $(grep -E '^(KEYMAP|HARDWARECLOCK)=' /etc/rc.conf | tr '\n' ' ')"
 
+# /etc/fstab en el orden en que se monta. Calamares escribe las líneas en
+# el orden de las particiones en el disco (EFI, /boot, raíz) y la etapa 1
+# de runit monta con "mount -a", que sigue el orden del archivo: con
+# /boot/efi antes que /boot, la carpeta /boot/efi todavía no existe,
+# mount -a falla y runit abre una consola de emergencia que Plymouth tapa
+# (el equipo se queda en la pantalla de arranque). systemd ordena los
+# montajes por su cuenta; runit no. Se ordena por punto de montaje, como
+# hace el módulo mount de Calamares al montar: cada carpeta queda después
+# de la que la contiene. Los comentarios quedan arriba, en su orden.
+puntos_fstab() { awk '!/^[[:space:]]*(#|$)/ { printf "%s%s", s, $2; s = " " }' "$1"; }
+if [ -s /etc/fstab ]; then
+	antes=$(puntos_fstab /etc/fstab)
+	tab=$(printf '\t')
+	awk -v OFS="$tab" '/^[[:space:]]*(#|$)/ { print 0, "", $0; next } { print 1, $2, $0 }' /etc/fstab |
+		LC_ALL=C sort -s -t "$tab" -k1,1 -k2,2 | cut -f3- > /etc/fstab.pulso-nuevo
+	if [ "$(wc -l < /etc/fstab.pulso-nuevo)" -eq "$(wc -l < /etc/fstab)" ]; then
+		cat /etc/fstab.pulso-nuevo > /etc/fstab
+	else
+		dato "fstab: no se ordenó (el resultado no tenía las mismas líneas)"
+	fi
+	rm -f /etc/fstab.pulso-nuevo
+	dato "fstab: orden de Calamares: $antes; orden para mount -a: $(puntos_fstab /etc/fstab)"
+fi
+
 # --- 3. pulso-base: dracut y Plymouth ----------------------------------------
 progreso 12 "Instalando la pantalla de arranque"
 paso "3. Plymouth y dracut"

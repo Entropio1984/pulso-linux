@@ -486,6 +486,22 @@ if mountpoint -q "$D"; then
 			falla "F0-11: las entradas de GRUB no llevan rd.luks.uuid de la raíz cifrada (${uuid_luks:-sin UUID}): dracut no pediría la clave"
 		fi
 	fi
+	# F0-2: la etapa 1 de runit monta con "mount -a", en el orden del
+	# archivo: cada carpeta tiene que ir después de la que la contiene
+	# (/boot antes que /boot/efi). Calamares lo escribe en el orden del
+	# disco; la --post-copia lo ordena.
+	orden_fstab=$(awk '!/^[[:space:]]*(#|$)/ { printf "%s%s", s, $2; s = " " }' "$D/etc/fstab")
+	desorden=$(awk '!/^[[:space:]]*(#|$)/ && $2 ~ /^\// {
+		for (i = 1; i <= n; i++)
+			if (($2 == "/" && antes[i] != "/") || index(antes[i], $2 "/") == 1)
+				printf "%s antes que %s; ", antes[i], $2
+		antes[++n] = $2
+	}' "$D/etc/fstab")
+	if [ -z "$desorden" ]; then
+		pasa "F0-2: /etc/fstab monta cada carpeta después de la que la contiene ($orden_fstab)"
+	else
+		falla "F0-2: /etc/fstab en un orden que la etapa 1 de runit no puede montar: ${desorden%; }"
+	fi
 	dato "menú de GRUB: $(grep -oE "menuentry '[^']*'" "$D/boot/grub/grub.cfg" | head -n 6 | tr '\n' ' ')"
 	dato "cmdline de GRUB: $(grep -m1 -oE 'linux\s+/[^ ]*vmlinuz[^ ]* .*' "$D/boot/grub/grub.cfg" | cut -c1-200)"
 	dato "zona horaria del destino: $(readlink "$D/etc/localtime" 2>/dev/null || echo 'sin /etc/localtime')"

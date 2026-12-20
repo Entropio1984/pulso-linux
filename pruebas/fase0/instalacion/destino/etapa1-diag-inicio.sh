@@ -11,7 +11,7 @@ echo "PULSO-PRUEBA DIAG etapa1 t=$_pulso_t empieza" > /dev/ttyS0 2>/dev/null
 	sleep 30
 	while [ "$_pulso_n" -lt 12 ] && ! pgrep -x runsvdir > /dev/null 2>&1; do
 		read -r _pulso_t _ < /proc/uptime
-		echo "PULSO-PRUEBA DIAG etapa1 t=$_pulso_t sigue; procesos: $(ps -eo pid=,stat=,wchan:24=,args= 2>/dev/null | grep -v ' \[' | tr -s ' ' | tr '\n' ';')" > /dev/ttyS0 2>/dev/null
+		echo "PULSO-PRUEBA DIAG etapa1 t=$_pulso_t sigue; montado: $(awk '{ print $2 }' /proc/mounts 2>/dev/null | tr '\n' ' ')procesos: $(ps -eo pid=,stat=,wchan:24=,args= 2>/dev/null | grep -v ' \[' | tr -s ' ' | tr '\n' ';')" > /dev/ttyS0 2>/dev/null
 		_pulso_n=$((_pulso_n + 1))
 		sleep 30
 	done
