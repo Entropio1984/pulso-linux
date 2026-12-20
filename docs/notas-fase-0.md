@@ -1,6 +1,6 @@
 # Notas de implementación para la fase 0 de Pulso Linux (corregidas)
 
-Acompañan a [plan-pulso-linux.md](plan-pulso-linux.md) (revisión 3). Son
+Acompañan a [plan-pulso-linux.md](plan-pulso-linux.md) (revisión 3.3). Son
 condiciones concretas que hay que cumplir y probar en la **fase 0**,
 antes de pasar a la fase 1.
 
@@ -192,6 +192,26 @@ No basta con que el servicio `lightdm` esté arriba.
   bloquear, `--post-copia` detecta el esquema, **desactiva el arranque
   de prueba** y avisa (#52 del plan).
 
+### 2.5 Pantalla de arranque con Plymouth (agregado en la rev. 3.3)
+
+No venía en las notas originales: Plymouth entró al plan el 20-12-2026
+(sección 11 del plan). Lo que la fase 0 tiene que confirmar en Void,
+porque Void no lo resuelve:
+
+- **Cierre.** Ni `plymouth` (22.02.122) ni `runit-void` cierran
+  Plymouth. Probar las dos formas: al final de la etapa 1 de runit con
+  `plymouth quit --retain-splash`, o desde el servicio del gestor de
+  sesión. Gana la que deja ver LightDM sin pantalla negra ni la consola
+  de texto encima, en BIOS y en UEFI.
+- **Contraseña de LUKS.** El módulo `crypt` de dracut la pide por
+  Plymouth cuando está en pie. El tema tiene que dibujar el pedido
+  (`Plymouth.SetDisplayPasswordFunction`) y la clave tiene que entrar
+  con el teclado latinoamericano (`la-latin1`) del initramfs.
+- **Tema de prueba:** el de Lázaro sirve para la fase 0, con un pedido
+  de contraseña agregado; el dibujo definitivo es de la fase 1.
+- Si la 22.02.122 falla en algo de esto, se evalúa empaquetar una
+  versión más nueva en el repositorio de Pulso.
+
 ---
 
 ## 3. Hardware: Broadcom y NVIDIA
@@ -267,6 +287,7 @@ Kepler ni en modo seguro cambia:
 | F0-13 | `noextract` | `xbps-query -o` encuentra o no los archivos no extraídos; los `.mo` aparecen tras la excepción |
 | F0-14 | GT 740 real | `nvidia470` + `linux-lts`, `ibt=off` si aplica, vuelta atrás al modo seguro |
 | F0-15 | Tamaño | primera medición de la Ligera con XFCE + LXQt |
+| F0-16 | Plymouth (rev. 3.3) | el tema carga desde el initramfs de dracut; el pedido de LUKS se ve y abre el disco con `la-latin1`; Plymouth se cierra y LightDM aparece, en BIOS y UEFI |
 
 ---
 

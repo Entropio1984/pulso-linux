@@ -28,6 +28,7 @@ Void (1.1). Quedan en el artefacto `informe-iso`.
 | F0-7 | Probar en la live que `pkexec` no deja pasar descriptores. |
 | F0-11, F0-12 | `grub-reboot` y vuelta atrás en ext4 y ext4 + LUKS; particionado manual de Calamares. Necesitan la instalación en QEMU. |
 | F0-14 | GT 740 real: la prueba la hace Julián con la ISO de prueba y el `nvidia470` de Pulso. |
+| F0-16 | Plymouth (rev. 3.3 del plan): tema cargado desde el initramfs, pedido de contraseña de LUKS y cierre antes de LightDM. Necesita la instalación en QEMU con LUKS. |
 
 ## Correr una prueba a mano
 

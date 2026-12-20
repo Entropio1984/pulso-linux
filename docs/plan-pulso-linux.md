@@ -8,8 +8,9 @@ estado real de Void Linux y contra el código de Lázaro Linux.
   (commit `b0e79af`, 17-12-2026), leído plantilla por plantilla.
 - **Código de Lázaro revisado:** `lazaro-linux` (main, PR #168),
   `alpine-desktop-setup` (PR #57), `lazaro-nubes`. El repositorio
-  `pulso-linux` está vacío (sin commits).
-- **Estado:** plan, sin código. Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
+  `pulso-linux` estaba vacío el 17-12-2026; la fase 0 empezó el
+  19-12-2026 (PR 1).
+- **Estado:** fase 0 en curso. Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
 
 ---
 
@@ -287,6 +288,10 @@ Objetivo: confirmar las suposiciones que más cuestan si fallan.
    equipo, los ganchos `10-dkms`/`20-initramfs`/`50-grub` se comportan
    antes de que GRUB esté instalado, y `xbps-query -o` encuentra (o no)
    los archivos que `noextract` no extrajo (#14).
+9. **Plymouth en Void** (rev. 3.3, sección 11): con dracut y runit, el
+   tema carga en QEMU (BIOS y UEFI), el pedido de contraseña de LUKS se
+   ve y abre el disco, y Plymouth se cierra antes de LightDM sin dejar
+   la pantalla en negro.
 
 Entregable: un informe corto (pasa / no pasa) y el esqueleto del
 repositorio `pulso-linux`.
@@ -299,8 +304,8 @@ repositorio `pulso-linux`.
    enlaces, clave del repositorio).
 3. `pulso-install --post-copia` + `pulso-calamares` (con `pulsoextras`)
    + instalador de texto, con la frontera del #25.
-4. ISO Ligera con **un solo escritorio (XFCE)**, zram live y modo gráfico
-   seguro.
+4. ISO Ligera con **un solo escritorio (XFCE)**, zram live, modo gráfico
+   seguro y la pantalla de arranque de Pulso (Plymouth, sección 11).
 5. `pulso-fixes` (port de `lazaro-arreglos`) con los momentos "antes" y
    "después" de actualizar (#49), su prueba, y la regla en `CLAUDE.md`.
 6. Límite de tamaño de la Ligera en la CI (#62).
@@ -313,7 +318,7 @@ repositorio `pulso-linux`.
    ISO anterior, instalar y actualizar contra el repositorio del día.
 9. Pruebas en QEMU: arranque live, instalación desatendida BIOS y UEFI,
    primer arranque, y comprobación de `zram`, `dracut`, `pipewire`,
-   `socklog`, `chronyd` y `snooze`.
+   `socklog`, `chronyd`, `snooze` y del tema de Plymouth.
 
 ### Fase 2. Hardware
 
@@ -366,6 +371,7 @@ descriptor heredado en vez de `PULSO_LOCK_HELD`, #54; sin `eval`).
 | `desktop-postinstall.sh` (alpine-desktop-setup) | archivos de `pulso-desktop-*` y `pulso-base`, y un `pulso-postinstall` pequeño | Se usa como lista de comprobación, no se porta en bloque (#61) |
 | `repo/firma.sh`, `indexar.sh`, `verificar-publicado.py` | `pulso-repo` | Cambiar `abuild-sign` por `xbps-rindex` |
 | `paquetes/nvidia-470` (parches) | `pulso-nvidia470` | Directo |
+| Tema de Plymouth (`plymouth/generar-pulso.py`, `themes/lazaro`), `plymouth-salir`, `lazaro-prueba-plymouth` | tema `pulso`, cierre de Plymouth para runit, prueba en QEMU | Rehacer los cuadros con el isotipo oficial; agregar el pedido de contraseña de LUKS y el tamaño 2x; el cierre cambia de OpenRC a runit (sección 11) |
 | Kernel Lázaro, sysroot Debian, `lazaro-actualizar-raiz`, `lazaro-traducciones` (extraer `-lang`) | — | **Se abandonan** |
 
 ---
@@ -500,3 +506,59 @@ Lo que cambia en el plan:
   LXQt suma poco.
 - La pregunta "¿qué escritorio?" del instalador pasa a tener tres
   opciones, más "Sin escritorio" si se mantiene.
+
+## 11. Revisión 3.3: pantalla de arranque con Plymouth (20-12-2026)
+
+Plymouth no estaba en el plan. Lázaro lo usa (tema `lazaro`, con una
+línea de pulso bajo el logo) y Julián mandó una animación base para el
+de Pulso (GIF de 3 s, en `/mnt/project-files/pulso/marca/plymouth-base.gif`).
+
+**Lo que da Void y lo que falta** (plantillas de `void-packages` en
+`b0e79af` y `void-runit`):
+
+- `plymouth` 22.02.122, de 2022, compilado sin integración con systemd.
+  La plantilla solo agrega una regla de `udev`.
+- **Nadie cierra Plymouth.** Ni el paquete ni `runit-void` (etapas 1, 2
+  y 3 y sus `core-services`) lo mencionan. Pulso tiene que cerrarlo
+  antes del gestor de sesión, como `plymouth-salir` de Lázaro: cerrar,
+  volver a la consola del gestor con `chvt` y esperar `CanGraphical=yes`
+  en el asiento. En runit no existe "antes de `lightdm`": la fase 0
+  decide entre cerrarlo al final de la etapa 1 con `--retain-splash` o
+  desde el servicio del gestor de sesión.
+- **LUKS** (versión 1): con Plymouth en pie, dracut pide la contraseña a
+  través de él (`plymouth ask-for-password`). Un tema `script` tiene que
+  dibujar ese pedido (`Plymouth.SetDisplayPasswordFunction`); si no, la
+  clave se escribe a ciegas. El tema de Lázaro no lo dibuja porque
+  Lázaro no cifra discos.
+- Sin Plymouth en el modo gráfico seguro ni en la consola serie
+  (`plymouth.ignore-serial-consoles`, como Lázaro).
+- Kepler: con `nvidia470` sin `nvidia-drm.modeset=1` (el parche 21 de
+  Lázaro quedó fuera) no hay KMS de NVIDIA y Plymouth usa el framebuffer
+  del firmware. Se mira con la GT 740 (F0-14).
+
+**Diseño del tema `pulso`** (fase 1):
+
+- **Guion:** el GIF de Julián. El pulso recorre la línea de izquierda a
+  derecha, llega a la P, la P y el arco destellan y todo vuelve al
+  reposo; se repite cada 3 s.
+- **Dibujo:** con el isotipo oficial del kit
+  (`logos/native_2k/pulso-symbol-standalone-2048x2048.png`, con
+  transparencia), cuya propia línea de pulso atraviesa la P. El GIF no
+  se usa tal cual: su P es un redibujo (otra forma, la línea separada de
+  la letra y el degradado invertido) y la guía de marca prohíbe
+  redibujar o recolorear el logo. Además es de 640×360, con 256 colores
+  (bandas en los degradados), 10 cuadros por segundo y el fondo con
+  ruido pegado a cada cuadro; sus 30 cuadros, recortados, pesan unos
+  3,1 MiB en PNG dentro del initramfs, y el tema entero de Lázaro pesa
+  1,1 MiB.
+- **Cómo se pinta:** Plymouth pinta el fondo `#070B1A` liso a cualquier
+  resolución. Encima van el logo fijo, los cuadros de la línea (solo la
+  línea, transparentes) y un resplandor que se enciende con la
+  opacidad, a 50 cuadros por segundo. Dos tamaños: normal y 2x para
+  pantallas de alta densidad. Presupuesto: 1,5 MiB como máximo.
+- **Contraseña de LUKS:** un candado y puntos, sin texto que traducir.
+  La clave se escribe con la distribución de teclado del initramfs: la
+  prueba usa `la-latin1`.
+- Los cuadros salen de un script del repositorio (como
+  `plymouth/generar-pulso.py` de Lázaro) y los PNG se guardan en el
+  repositorio: compilar la ISO no necesita Pillow.
