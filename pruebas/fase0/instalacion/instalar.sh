@@ -16,7 +16,9 @@
 #
 # Uso: instalar.sh ext4|luks
 # Deja: salida/instalacion/disco.img (para QEMU), calamares.log,
-# capturas/, maquina.txt y salida/pruebas/instalacion-ESQUEMA/.
+# capturas/, maquina.txt (si el machine-id es válido), arrancable (si
+# Calamares terminó bien: la CI solo arranca el disco entonces) y
+# salida/pruebas/instalacion-ESQUEMA/.
 set -uo pipefail
 ESQUEMA=${1:?uso: instalar.sh ext4|luks}
 case $ESQUEMA in ext4 | luks) ;; *) echo "esquema desconocido: $ESQUEMA" >&2; exit 2 ;; esac
@@ -42,6 +44,7 @@ fin_seccion() { echo "::endgroup::"; }
 
 limpiar() {
 	[ -n "${CAPTURAS:-}" ] && kill "$CAPTURAS" 2>/dev/null
+	[ -n "${PERSONA:-}" ] && kill "$PERSONA" 2>/dev/null
 	[ -n "${CALAMARES:-}" ] && kill "$CALAMARES" 2>/dev/null
 	[ -n "${XVFB:-}" ] && kill "$XVFB" 2>/dev/null
 	for m in /run/pulso/destino/boot/efi /run/pulso/destino/boot /run/pulso/destino \
@@ -58,9 +61,9 @@ trap limpiar EXIT
 
 # --- Paquetes del contenedor ---------------------------------------------------
 seccion "Paquetes"
-paquetes="pulso-calamares xorg-server-xvfb xauth setxkbmap xkbcomp xcb-util-cursor
+paquetes="pulso-calamares xorg-server-xvfb xauth setxkbmap xkbcomp xcb-util-cursor xdotool
 	dejavu-fonts-ttf ImageMagick python3-Pillow rsync cryptsetup e2fsprogs dosfstools
-	util-linux procps-ng"
+	util-linux procps-ng glibc-locales"
 # shellcheck disable=SC2086
 if ! xbps-install -y -R "$BIN" $paquetes > /tmp/paquetes.txt 2>&1; then
 	cat /tmp/paquetes.txt
@@ -84,7 +87,7 @@ dato "raíz de la live: $(df -h --output=used /run/rootfsbase | tail -n 1 | tr -
 dato "kernels en la live: $(ls /run/rootfsbase/usr/lib/modules | tr '\n' ' ')"
 
 # --- Disco de prueba ---------------------------------------------------------
-rm -f "$S/disco.img"
+rm -f "$S/disco.img" "$S/maquina.txt" "$S/arrancable"
 truncate -s 16G "$S/disco.img"
 DISCO=$(losetup -f -P --show "$S/disco.img") || { falla "no se pudo crear el loop del disco"; terminar_prueba; }
 dato "disco de prueba: 16 GiB en $DISCO, esquema $ESQUEMA"
@@ -134,12 +137,14 @@ teclado_x=$(setxkbmap -query | tr -s ' ' | tr '\n' ' ')
 dato "teclado de X para Calamares: $teclado_x"
 [[ $teclado_x == *"layout: latam "* ]] ||
 	falla "X no quedó con el teclado latinoamericano: Calamares va a configurar otro"
-# Una captura cada 2 s; las que se sacan mientras corre la --post-copia
-# llevan "-pc" (sirven para ver la barra durante DKMS, F0-5).
+# Una captura cada 2 s; las que se sacan mientras la persona recorre las
+# pantallas llevan "-pa", y las de la --post-copia, "-pc" (sirven para ver
+# la barra durante DKMS, F0-5).
 (
 	while :; do
 		t=$(date +%s)
 		s=
+		[ -e "$S/persona.activa" ] && s=-pa
 		pgrep -f 'pulso-prueba/post-copia.sh' >/dev/null && s=-pc
 		magick import -display :5 -window root "$S/capturas/$t$s.png" 2>/dev/null
 		sleep 2
@@ -155,9 +160,41 @@ inicio=$(date +%s)
 LANG=es_ES.UTF-8 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software \
 	calamares -D6 -c "$CONF" > "$S/calamares-salida.txt" 2>&1 &
 CALAMARES=$!
+
+# La persona: las pantallas de idioma, teclado y usuario ya vienen llenas
+# (sus .conf), así que alcanza con apretar "Siguiente" (Alt+S en español)
+# y, en la última, "Instalar" (Alt+I), hasta que empieza la instalación.
+# Una tecla cada 4 s, para que cada pantalla salga en las capturas.
+persona() {
+	local i w c ancho tecla
+	: > "$S/persona.activa"
+	trap 'rm -f "$S/persona.activa"' EXIT
+	for i in $(seq 60); do
+		grep -q 'Starting job' "$LOG" 2>/dev/null && return 0
+		kill -0 "$CALAMARES" 2>/dev/null || return 1
+		w=
+		for c in $(xdotool search --onlyvisible --pid "$CALAMARES" 2>/dev/null); do
+			ancho=$(xdotool getwindowgeometry "$c" 2>/dev/null | sed -n 's/.*Geometry: \([0-9]*\)x.*/\1/p')
+			if [ "${ancho:-0}" -ge 800 ]; then w=$c; break; fi
+		done
+		if [ -n "$w" ]; then
+			tecla=alt+s
+			[ $((i % 2)) = 0 ] && tecla=alt+i
+			timeout 5 xdotool windowfocus --sync "$w" 2>/dev/null && xdotool key "$tecla" &&
+				echo "$(date +%T) $tecla (ventana $w)" >> "$S/persona.txt"
+		fi
+		sleep 4
+	done
+	return 1
+}
+: > "$S/persona.txt"
+persona &
+PERSONA=$!
+
 # Calamares no se cierra solo si falla: muestra el error y espera a que
-# alguien lo cierre. Se lo corta al ver el error en el registro, si deja
-# de escribir en él 15 minutos (la --post-copia escribe cada pocos
+# alguien lo cierre. Se lo corta al ver el error en el registro, si no
+# empieza a instalar en 5 minutos (se quedó en una pantalla), si deja de
+# escribir en el registro 15 minutos (la --post-copia escribe cada pocos
 # segundos) o a los 50 minutos.
 estado=sigue
 while kill -0 "$CALAMARES" 2>/dev/null; do
@@ -166,6 +203,8 @@ while kill -0 "$CALAMARES" 2>/dev/null; do
 		estado=fallo
 	elif grep -q 'STARTUP: failed modules' "$LOG" 2>/dev/null; then
 		estado=modulos
+	elif [ $((ahora - inicio)) -gt 300 ] && ! grep -q 'Starting job' "$LOG" 2>/dev/null; then
+		estado=pantallas
 	elif [ $((ahora - $(stat -c %Y "$LOG" 2>/dev/null || echo "$inicio"))) -gt 900 ]; then
 		estado=quieto
 	elif [ $((ahora - inicio)) -gt 3000 ]; then
@@ -182,21 +221,26 @@ wait "$CALAMARES"
 codigo=$?
 CALAMARES=
 duracion=$(($(date +%s) - inicio))
-kill "$CAPTURAS" 2>/dev/null
+kill "$CAPTURAS" "$PERSONA" 2>/dev/null
 CAPTURAS=
+PERSONA=
+rm -f "$S/persona.activa"
 cp "$LOG" "$S/calamares.log" 2>/dev/null || : > "$S/calamares.log"
 seccion "Registro de Calamares"
 cat "$S/calamares.log"
 fin_seccion
+dato "teclas de la persona: $(tr '\n' ';' < "$S/persona.txt")"
 
 case $estado in
 fallo) falla "Calamares terminó con error: $(grep -a -A2 'Installation failed:' "$S/calamares.log" | tr -s ' ' | tr '\n' ' ' | cut -c1-400)" ;;
+pantallas) falla "Calamares no empezó a instalar en 5 minutos: se quedó en una pantalla (ver las capturas)" ;;
 modulos) falla "Calamares no pudo cargar módulos de la secuencia: $(grep -a -E 'ERROR: (Module|STARTUP)' "$S/calamares.log" | sed 's/.*ERROR: //' | tr '\n' ' ' | cut -c1-400)" ;;
 quieto) falla "Calamares pasó 15 minutos sin escribir en su registro; lo último: $(grep -a -v '^\s*$' "$S/calamares.log" | tail -n 2 | tr -s ' ' | tr '\n' ' ' | cut -c1-300)" ;;
 tiempo) falla "Calamares no terminó en 50 minutos" ;;
 *)
 	if [ "$codigo" = 0 ]; then
-		pasa "F0-2: Calamares instaló de punta a punta sin pantallas en $((duracion / 60)) min $((duracion % 60)) s y se cerró solo (quit-at-end)"
+		pasa "F0-2: Calamares instaló de punta a punta en $((duracion / 60)) min $((duracion % 60)) s y se cerró solo (quit-at-end)"
+		date -u +%FT%TZ > "$S/arrancable"
 	else
 		falla "Calamares salió con el código $codigo"
 	fi
@@ -293,8 +337,8 @@ if mountpoint -q "$D"; then
 
 	# F0-3: machine-id nuevo, distinto del de la live, y el de D-Bus enlazado.
 	ID=$(cat "$D/etc/machine-id" 2>/dev/null)
-	echo "$ID" > "$S/maquina.txt"
 	if grep -qE '^[0-9a-f]{32}$' <<< "$ID" && [ "$ID" != "$LIVE_ID" ]; then
+		echo "$ID" > "$S/maquina.txt"
 		pasa "F0-3: machine-id nuevo ($ID), distinto del de la imagen de la live"
 	else
 		falla "F0-3: machine-id inválido o igual al de la live: '$ID'"
@@ -357,8 +401,9 @@ else
 fi
 
 # --- Capturas de Calamares al registro ----------------------------------------
-# Una hoja con la ventana entera a lo largo de la instalación y otra con la
-# parte de abajo (barra y texto) durante la --post-copia.
+# Tres hojas: las pantallas que recorre la persona, la ventana entera a lo
+# largo de la instalación y la parte de abajo (barra y texto) durante la
+# --post-copia.
 hoja() { # SALIDA CUÁNTAS PATRÓN RECORTE
 	mapfile -t todas < <(ls "$S"/capturas/$3 2>/dev/null | sort)
 	[ "${#todas[@]}" -gt 0 ] || return 1
@@ -377,9 +422,10 @@ hoja() { # SALIDA CUÁNTAS PATRÓN RECORTE
 		magick montage "${elegidas[@]}" -trim -geometry 480x300+4+4 -tile 3x -quality 70 "$1"
 	fi
 }
+hoja "$S/calamares-pantallas.jpg" 6 '*-pa.png' entera
 hoja "$S/calamares-ventana.jpg" 9 '[0-9]*.png' entera
 hoja "$S/calamares-barra.jpg" 14 '*-pc.png' abajo
-for j in calamares-ventana calamares-barra; do
+for j in calamares-pantallas calamares-ventana calamares-barra; do
 	[ -f "$S/$j.jpg" ] || continue
 	echo "=== captura $j-$ESQUEMA.jpg ==="
 	base64 -w 200 "$S/$j.jpg"

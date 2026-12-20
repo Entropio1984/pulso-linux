@@ -8,11 +8,13 @@ trabajo `instalacion` de `.github/workflows/fase0.yml`.
 
 1. **`instalar.sh`** (en el contenedor de Void, como root). Monta la raíz
    de la ISO de la fase 0 en `/run/rootfsbase`, como la ve Calamares en
-   la live, crea un disco de 16 GiB en un loop y corre Calamares sin
-   pantalla (Xvfb), con una captura cada 2 segundos. Al final abre el
-   disco desde afuera y revisa lo que quedó.
-2. **Calamares** (`calamares/`) sigue la secuencia de las notas (1.1),
-   toda en `exec`, con dos módulos que solo existen acá:
+   la live, crea un disco de 16 GiB en un loop y corre Calamares en una
+   pantalla virtual (Xvfb), con una captura cada 2 segundos. Una
+   "persona" (`xdotool`) aprieta "Siguiente" y después "Instalar". Al
+   final abre el disco desde afuera y revisa lo que quedó.
+2. **Calamares** (`calamares/`) sigue la secuencia de las notas (1.1):
+   muestra las pantallas de idioma, teclado y usuario, ya llenas con sus
+   `.conf`, e instala. Tiene dos módulos que solo existen acá:
    - `partition` (el de `calamares/modulos/`, no el de Calamares) hace
      lo que haría la pantalla de particionado con "borrar el disco" (GPT
      con partición BIOS boot y EFI, para que el mismo disco arranque con
@@ -36,9 +38,12 @@ trabajo `instalacion` de `.github/workflows/fase0.yml`.
 
 ## Qué no es como en una instalación de verdad
 
-- Calamares no muestra pantallas: las de idioma, teclado y usuario dejan
-  sus trabajos con los valores de sus `.conf` (la de idioma no deja
-  zona horaria si no se muestra; se anota).
+- Calamares muestra solo las pantallas de idioma, teclado y usuario, y
+  nadie cambia nada en ellas: quedan los valores de sus `.conf`. No se
+  pueden saltar: un módulo con pantalla la agrega a la secuencia aunque
+  esté en `exec`, y lo que hace al entrar y al salir (zona horaria,
+  idioma y usuario en Global Storage) solo pasa si se muestra. El usuario
+  de la prueba no tiene contraseña.
 - `grub-install` va con `--no-nvram` (no se tocan las variables EFI del
   runner); el arranque UEFI usa el respaldo `EFI/BOOT/BOOTX64.EFI`.
 - dracut `hostonly` mira el runner, no la máquina de QEMU: se agregan a

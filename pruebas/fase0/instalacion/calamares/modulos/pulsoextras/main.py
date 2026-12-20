@@ -13,7 +13,9 @@ Calamares.
 Configuración (pulsoextras.conf):
 - programa: lo que se ejecuta, con la raíz del destino, el idioma y el
   teclado como argumentos.
-- idioma, teclado: valores si Global Storage no trae la elección.
+- idioma, teclado: valores si no está la elección de las pantallas
+  (localeConf en Global Storage; KEYMAP en el /etc/vconsole.conf que
+  dejó el módulo keyboard).
 - preparado: (solo CI) carpeta que se copia a /tmp/pulso-prueba del
   destino antes de empezar.
 """
@@ -45,6 +47,21 @@ def idioma_elegido(conf):
     return conf.get("idioma", "es_ES.UTF-8"), "pulsoextras.conf"
 
 
+def teclado_elegido(conf, raiz):
+    """Mapa de la consola que escribió el módulo keyboard en el destino
+    (lo saca de la distribución elegida); si no está, el del .conf."""
+    try:
+        with open(os.path.join(raiz, "etc", "vconsole.conf"), encoding="utf-8") as f:
+            for linea in f:
+                if linea.startswith("KEYMAP="):
+                    mapa = linea.split("=", 1)[1].strip().strip('"')
+                    if mapa:
+                        return mapa, "/etc/vconsole.conf del módulo keyboard"
+    except OSError:
+        pass
+    return conf.get("teclado", "la-latin1"), "pulsoextras.conf"
+
+
 def run():
     global estado
     conf = libcalamares.job.configuration
@@ -52,8 +69,9 @@ def run():
     if not raiz or not os.path.isdir(raiz):
         return ("No se encontró el sistema copiado", "rootMountPoint no está en Global Storage.")
     idioma, origen = idioma_elegido(conf)
-    teclado = conf.get("teclado", "la-latin1")
-    libcalamares.utils.debug("pulsoextras: idioma {} (de {}), teclado {}".format(idioma, origen, teclado))
+    teclado, origen_teclado = teclado_elegido(conf, raiz)
+    libcalamares.utils.debug("pulsoextras: idioma {} (de {}), teclado {} (de {})".format(
+        idioma, origen, teclado, origen_teclado))
 
     preparado = conf.get("preparado")
     if preparado:

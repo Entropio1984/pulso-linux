@@ -229,7 +229,8 @@ jobs:
           VOID_DOCKER_EXTRA="-v /run/udev:/run/udev:ro" ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash &&
             bash pruebas/fase0/instalacion/instalar.sh ${{ matrix.esquema }}'
       - name: Arrancar lo instalado (UEFI y BIOS, tres arranques cada uno)
-        if: always() && hashFiles('salida/instalacion/maquina.txt') != ''
+        # Solo si Calamares terminó bien (instalar.sh deja "arrancable").
+        if: always() && hashFiles('salida/instalacion/arrancable') != ''
         run: |
           # salida/ la creó el contenedor (root); QEMU corre como el usuario del runner.
           sudo chown -R "$(id -u):$(id -g)" salida

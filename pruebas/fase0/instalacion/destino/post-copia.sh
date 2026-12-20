@@ -115,8 +115,9 @@ con_latido 8 11 "Configurando el idioma" -- xbps-reconfigure -f glibc-locales
 echo "LANG=$IDIOMA" > /etc/locale.conf
 dato "locales: $(grep -vE '^#|^$' /etc/default/libc-locales | tr '\n' ' ')"
 
-# Lo que dejaron las pantallas de Calamares que corrieron antes (en la CI
-# no se muestran: sus trabajos salen de los valores de los .conf).
+# Lo que dejaron los módulos de las pantallas de Calamares, que corrieron
+# antes (en la CI las pantallas se muestran con los valores de sus .conf
+# y instalar.sh aprieta "Siguiente").
 dato "Calamares, teclado: vconsole.conf: $(tr '\n' ' ' < /etc/vconsole.conf 2>/dev/null || echo 'no hay'); X11: $(grep -hoE 'Option +"XkbLayout" +"[^"]*"' /etc/X11/xorg.conf.d/00-keyboard.conf 2>/dev/null || echo 'no hay')"
 dato "Calamares, zona horaria: $(readlink /etc/localtime 2>/dev/null || echo 'sin /etc/localtime')"
 
