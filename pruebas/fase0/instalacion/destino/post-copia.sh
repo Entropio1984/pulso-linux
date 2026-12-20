@@ -331,6 +331,23 @@ for k in $(kernels); do
 	avance=$((avance + 6))
 done
 
+# --- 9b. elogind y polkitd: solo por activación de D-Bus ---------------------
+# La live los trae como servicios de runit, pero los dos también tienen
+# archivo de activación de D-Bus (Exec=elogind --daemon, polkitd
+# --no-debug). Si LightDM los pide antes de que runit los arranque,
+# dbus-daemon lanza una copia fuera de runit; la de runit no consigue su
+# nombre en el bus, sale, y runsv la relanza cada segundo para siempre
+# ("down: 0s, want up"; corridas 50611517974 y 50619505226). Sin el
+# servicio de runit queda una sola forma de arrancarlos: la de D-Bus, que
+# es la que Void usa por defecto. elogind monta solo su cgroup (lo que
+# hacía elogind.wrapper) y /run ya es tmpfs.
+for s in elogind polkitd; do
+	if [ -e "/etc/runit/runsvdir/default/$s" ]; then
+		rm -f "/etc/runit/runsvdir/default/$s"
+		dato "servicio de runit quitado: $s (lo arranca D-Bus)"
+	fi
+done
+
 # --- 10. Solo en la CI: el agente de las pruebas en QEMU ---------------------
 progreso 96 "Dejando lista la prueba de arranque"
 paso "10. Agente de la prueba"

@@ -69,7 +69,7 @@ trap limpiar EXIT
 # --- Paquetes del contenedor ---------------------------------------------------
 seccion "Paquetes"
 paquetes="pulso-calamares xorg-server-xvfb xauth setxkbmap xkbcomp xcb-util-cursor xdotool
-	dejavu-fonts-ttf ImageMagick python3-Pillow rsync cryptsetup e2fsprogs dosfstools
+	dejavu-fonts-ttf ImageMagick python3-Pillow python3-numpy rsync cryptsetup e2fsprogs dosfstools
 	util-linux procps-ng glibc-locales"
 # shellcheck disable=SC2086
 if ! xbps-install -y -R "$BIN" $paquetes > /tmp/paquetes.txt 2>&1; then
@@ -127,8 +127,11 @@ cp "$I"/destino/*.sh "$I/destino/agente-run" "$I/destino/pulso-grub-install-prue
 cp -R "$I/destino/dkms/pulso-prueba-1.0" "$P/dkms/"
 cp -R "$I/destino/dracut/99pulsoprueba" "$P/dracut/"
 cp /etc/xbps.d/*.conf "$P/xbps.d/"
-python3 -I "$I/plymouth/generar.py" "$P/plymouth/pulso-prueba"
-cp "$I/plymouth/pulso-prueba.plymouth" "$I/plymouth/pulso-prueba.script" "$P/plymouth/pulso-prueba/"
+# El tema de Plymouth con el isotipo (generar.py escribe también el .script).
+python3 -I "$I/plymouth/generar.py" "$RAIZ/marca/isotipo.png" "$P/plymouth/pulso-prueba" ||
+	falla "no se pudieron dibujar las imágenes del tema de Plymouth"
+cp "$I/plymouth/pulso-prueba.plymouth" "$P/plymouth/pulso-prueba/"
+dato "tema de Plymouth: $(du -sk "$P/plymouth/pulso-prueba" | cut -f1) KiB en $(find "$P/plymouth/pulso-prueba" -type f | wc -l) archivos"
 chmod 755 "$I/post-copia-anfitrion.sh"
 
 # --- Pantalla virtual y capturas -----------------------------------------------

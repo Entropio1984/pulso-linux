@@ -72,6 +72,15 @@ disponibles) y `esquemas` (por ejemplo `["luks"]`).
 - dracut `hostonly` mira el runner, no la máquina de QEMU: se agregan a
   mano los controladores de video y de disco de QEMU
   (`90-prueba-qemu.conf`).
-- El tema de Plymouth (`plymouth/`) es de prueba: una línea de pulso y el
-  pedido de contraseña aprobado, sin imágenes de la marca. El definitivo,
-  con el isotipo, es de la fase 1.
+- El tema de Plymouth (`plymouth/`) es la vista previa aprobada (isotipo
+  con la luz que corre por la línea, destello y onda; pedido de la clave
+  con candado y puntos) llevada a capas: `generar.py` las dibuja desde
+  `marca/isotipo.png` y completa `pulso-prueba.script`. Pesa 1,6 MB (31
+  cuadros de la luz). Para probarlo sin QEMU: Plymouth con el
+  renderizador X11 en Xvfb (`plymouthd --no-daemon
+  --kernel-command-line="splash plymouth.ignore-serial-consoles"`,
+  `plymouth show-splash`, `plymouth ask-for-password`). El tema definitivo
+  (y bajar su memoria) es de la fase 1.
+- elogind y polkitd no tienen servicio de runit en el sistema instalado:
+  los arranca D-Bus (`post-copia.sh`, 9b). Con los dos caminos, la copia
+  de runit quedaba reintentando cada segundo.

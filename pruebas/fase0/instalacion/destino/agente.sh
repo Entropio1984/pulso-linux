@@ -82,12 +82,21 @@ dato "video: $(dmesg | grep -iE 'drm|fbcon|efifb|vesafb|simplefb|bochs|virtio.gp
 dato "tarjetas: $(ls /sys/class/drm 2>/dev/null | una_linea)| fb0: $(cat /sys/class/graphics/fb0/name 2>/dev/null)"
 dato "config del kernel: $(grep -hE '^CONFIG_(DRM_SIMPLEDRM|SYSFB_SIMPLEFB|FB_EFI|FB_VESA|DRM_FBDEV_EMULATION|FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER|DRM_BOCHS)=' "/boot/config-$(uname -r)" 2>/dev/null | una_linea)"
 dato "servicios caídos: $(sv status /var/service/* 2>/dev/null | grep -v '^run:' | cut -d';' -f1 | una_linea)"
-# elogind y polkitd aparecen caídos en algunos arranques, con los dos
-# kernels. Sospecha: los lanzó antes dbus-daemon (activación por D-Bus,
-# cuando LightDM los pide), la copia de runit no consigue su nombre en el
-# bus, sale y runsv la vuelve a lanzar cada segundo. Para verlo: cuánto
-# lleva cada servicio, quién es el padre de cada proceso y qué dicen en
-# el registro.
+# elogind y polkitd: sin servicio de runit, los arranca D-Bus cuando
+# alguien los pide (post-copia, 9b). Tiene que haber una sola copia de
+# cada uno y elogind tiene que conocer el puesto (seat0) de LightDM.
+copias_elogind=$(pgrep -c -x 'elogind(-daemon)?')
+copias_polkitd=$(pgrep -c -x polkitd)
+if [ "$copias_elogind" = 1 ] && loginctl list-seats 2>/dev/null | grep -q seat0; then
+	pasa "elogind arrancado por D-Bus: una sola copia y seat0 a la vista ($(loginctl list-sessions --no-legend 2>/dev/null | wc -l) sesiones)"
+else
+	falla "elogind: $copias_elogind copias; puestos: $(loginctl list-seats --no-legend 2>&1 | una_linea)"
+fi
+if [ "$copias_polkitd" -le 1 ]; then
+	pasa "polkitd: $copias_polkitd copia (D-Bus lo arranca cuando alguien pide un permiso)"
+else
+	falla "polkitd: $copias_polkitd copias"
+fi
 dato "dbus, elogind, polkitd y lightdm: $(sv status dbus elogind polkitd lightdm 2>/dev/null | cut -d';' -f1 | sed 's|/var/service/||' | una_linea)"
 dato "procesos de elogind y polkitd: $(ps -eo pid=,ppid=,etimes=,args= | awk '$4 ~ /[e]logind|[p]olkitd/' | while read -r pid padre t prog _; do printf '%s %s (padre: %s, hace %s s); ' "$pid" "$prog" "$(ps -o comm= -p "$padre")" "$t"; done)"
 dato "activación por D-Bus: $(grep -H '^Exec=' /usr/share/dbus-1/system-services/org.freedesktop.login1.service /usr/share/dbus-1/system-services/org.freedesktop.PolicyKit1.service 2>/dev/null | sed 's|.*/||' | una_linea)"
