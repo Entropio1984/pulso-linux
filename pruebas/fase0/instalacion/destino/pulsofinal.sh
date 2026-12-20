@@ -4,7 +4,14 @@
 # submenú (notas 2.3) y se anota el menú que dejó grub-mkconfig.
 set -eu
 . /tmp/pulso-prueba/grub.sh
-dato() { echo "PULSO-DATO $*"; }
+# shellprocess no deja en el registro de Calamares la salida de un comando
+# que terminó bien: los datos van también a un archivo que instalar.sh lee
+# desde afuera.
+: > /var/log/pulso-prueba-final.txt
+dato() {
+	echo "PULSO-DATO $*"
+	echo "$*" >> /var/log/pulso-prueba-final.txt
+}
 
 principal=$(kernel_version linux)
 respaldo=$(kernel_version linux-lts)

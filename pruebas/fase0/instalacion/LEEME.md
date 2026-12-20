@@ -14,7 +14,9 @@ trabajo `instalacion` de `.github/workflows/fase0.yml`.
    final abre el disco desde afuera y revisa lo que quedó.
 2. **Calamares** (`calamares/`) sigue la secuencia de las notas (1.1):
    muestra las pantallas de idioma, teclado y usuario, ya llenas con sus
-   `.conf`, e instala. Tiene dos módulos que solo existen acá:
+   `.conf`, instala y termina en la pantalla final (`finished`, sin
+   reiniciar), que es la que deja a `quit-at-end` cerrar Calamares. Tiene
+   dos módulos que solo existen acá:
    - `partition` (el de `calamares/modulos/`, no el de Calamares) hace
      lo que haría la pantalla de particionado con "borrar el disco" (GPT
      con partición BIOS boot y EFI, para que el mismo disco arranque con

@@ -110,6 +110,8 @@ respaldo: "$RESPALDO"
 EOF
 [ -f "$CONF/branding/default/branding.desc" ] || falla "pulso-calamares no trae el branding default"
 [ -d "$CONF/qml" ] || dato "pulso-calamares no trae qml/"
+[ -f /usr/lib/calamares/modules/finished/module.desc ] ||
+	falla "pulso-calamares no trae el módulo finished (la pantalla final; sin ella Calamares no se cierra solo)"
 
 # --- Lo que la --post-copia de prueba copia al destino ---------------------------
 rm -rf "$P"
@@ -236,19 +238,24 @@ PERSONA=$!
 
 # Calamares no se cierra solo si falla: muestra el error y espera a que
 # alguien lo cierre. Se lo corta al ver el error en el registro, si no
-# empieza a instalar en 5 minutos (se quedó en una pantalla), si deja de
-# escribir en el registro 15 minutos (la --post-copia escribe cada pocos
-# segundos) o a los 50 minutos.
+# empieza a instalar en 5 minutos (se quedó en una pantalla), si terminó
+# los trabajos y sigue abierto 2 minutos después, si deja de escribir en
+# el registro 15 minutos (la --post-copia escribe cada pocos segundos) o
+# a los 50 minutos. "uninhibitSleep" lo escribe la cola de trabajos al
+# terminar (JobQueue::finished).
 estado=sigue
 while kill -0 "$CALAMARES" 2>/dev/null; do
 	ahora=$(date +%s)
+	callado=$((ahora - $(stat -c %Y "$LOG" 2>/dev/null || echo "$inicio")))
 	if grep -q 'Installation failed:' "$LOG" 2>/dev/null; then
 		estado=fallo
 	elif grep -q 'STARTUP: failed modules' "$LOG" 2>/dev/null; then
 		estado=modulos
 	elif [ $((ahora - inicio)) -gt 300 ] && ! grep -q 'Starting job' "$LOG" 2>/dev/null; then
 		estado=pantallas
-	elif [ $((ahora - $(stat -c %Y "$LOG" 2>/dev/null || echo "$inicio"))) -gt 900 ]; then
+	elif [ "$callado" -gt 120 ] && grep -q 'uninhibitSleep' "$LOG" 2>/dev/null; then
+		estado=abierto
+	elif [ "$callado" -gt 900 ]; then
 		estado=quieto
 	elif [ $((ahora - inicio)) -gt 3000 ]; then
 		estado=tiempo
@@ -280,6 +287,12 @@ pantallas) falla "Calamares no empezó a instalar en 5 minutos: se quedó en una
 modulos) falla "Calamares no pudo cargar módulos de la secuencia: $(grep -a -E 'ERROR: (Module|STARTUP)' "$S/calamares.log" | sed 's/.*ERROR: //' | tr '\n' ' ' | cut -c1-400)" ;;
 quieto) falla "Calamares pasó 15 minutos sin escribir en su registro; lo último: $(grep -a -v '^\s*$' "$S/calamares.log" | tail -n 2 | tr -s ' ' | tr '\n' ' ' | cut -c1-300)" ;;
 tiempo) falla "Calamares no terminó en 50 minutos" ;;
+abierto)
+	# Los trabajos terminaron, umount incluido: el disco sirve para los
+	# arranques aunque Calamares no se haya cerrado.
+	falla "F0-2: Calamares terminó de instalar pero no se cerró solo (quit-at-end); se lo cerró 2 minutos después"
+	date -u +%FT%TZ > "$S/arrancable"
+	;;
 *)
 	if [ "$codigo" = 0 ]; then
 		pasa "F0-2: Calamares instaló de punta a punta en $((duracion / 60)) min $((duracion % 60)) s y se cerró solo (quit-at-end)"
@@ -290,9 +303,14 @@ tiempo) falla "Calamares no terminó en 50 minutos" ;;
 	;;
 esac
 
-# Lo que informaron la --post-copia y pulsofinal: "PULSO-DATO F0-x PASA:
-# ..." son comprobaciones; lo demás, datos.
-grep -a 'PULSO-DATO ' "$S/calamares.log" | grep -av 'echo ' | sed 's/.*PULSO-DATO //' | awk '!visto[$0]++' > /tmp/datos.txt
+# Lo que informó la --post-copia: "PULSO-DATO F0-x PASA: ..." son
+# comprobaciones; lo demás, datos. Calamares anota lo que dice un trabajo
+# de Python entre comillas ([PYTHON JOB]: "..."), con las comillas y las
+# barras de adentro escapadas: se las saca.
+grep -a 'PULSO-DATO ' "$S/calamares.log" | grep -av 'echo ' |
+	sed -e '/\[PYTHON JOB\]: "/{' -e 's/"[[:space:]]*$//' -e 's/\\\(["\\]\)/\1/g' -e '}' \
+		-e 's/.*PULSO-DATO //' -e 's/[[:space:]]*$//' |
+	awk '!visto[$0]++' > /tmp/datos.txt
 while IFS= read -r l; do
 	case $l in
 	F0-*" NO PASA: "*) falla "${l%% NO PASA: *}: ${l#* NO PASA: }" ;;
@@ -313,17 +331,21 @@ else
 fi
 
 # F0-5: la barra durante la --post-copia. Cada línea del registro lleva la
-# hora; se mide el mayor tiempo sin aviso de avance.
+# hora; se mide el mayor tiempo sin aviso de avance. Las líneas son como
+# las de PULSO-DATO: 2026-12-20 - 08:28:29 [6]: [PYTHON JOB]: "post-copia:
+# PULSO-PROGRESO 2 Preparando los repositorios"
 python3 -I - "$S/calamares.log" <<'EOF' > /tmp/barra.txt
 import re, sys
 from datetime import datetime
 horas, textos = [], []
-rx = re.compile(r"^(\d{4}-\d\d-\d\d) - (\d\d:\d\d:\d\d) \[\d+\]:\s+post-copia: PULSO-PROGRESO (\d+) ?(.*)$")
+rx = re.compile(r'^(\d{4}-\d\d-\d\d) - (\d\d:\d\d:\d\d) \[\d+\]:\s+(?:\[PYTHON JOB\]: ")?'
+                r'post-copia: PULSO-PROGRESO (\d+) ?(.*?)"?\s*$')
 for linea in open(sys.argv[1], encoding="utf-8", errors="replace"):
     m = rx.match(linea.rstrip("\n"))
     if m:
         horas.append(datetime.fromisoformat(m.group(1) + " " + m.group(2)))
-        textos.append(re.sub(r" \(\d+:\d\d\)$", "", m.group(4)))
+        texto = re.sub(r'\\(["\\])', r"\1", m.group(4))
+        textos.append(re.sub(r" \(\d+:\d\d\)$", "", texto))
 if len(horas) < 2:
     print("sin datos")
 else:
@@ -377,6 +399,13 @@ if mountpoint -q "$D"; then
 	done
 	ls -la "$D/boot" "$D/boot/efi/EFI"/* 2>&1
 	fin_seccion
+	# Lo que anotó pulsofinal: shellprocess no deja en el registro la
+	# salida de un comando que terminó bien.
+	if [ -f "$D/var/log/pulso-prueba-final.txt" ]; then
+		while IFS= read -r l; do dato "pulsofinal: $l"; done < "$D/var/log/pulso-prueba-final.txt"
+	else
+		dato "pulsofinal no dejó datos en /var/log/pulso-prueba-final.txt"
+	fi
 
 	# F0-3: machine-id nuevo, distinto del de la live, y el de D-Bus enlazado.
 	ID=$(cat "$D/etc/machine-id" 2>/dev/null)
