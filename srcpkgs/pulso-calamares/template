@@ -1,0 +1,48 @@
+# Template file for 'pulso-calamares'
+#
+# Calamares para Pulso Linux. Void no lo empaqueta. Sale de la receta de
+# Lázaro Linux (paquetes/calamares/APKBUILD: Calamares 3.4.3 con Qt6 y
+# KF6) pasada a xbps-src. Diferencias con Lázaro:
+# - Se compila unpackfs: Pulso copia el sistema desde la SquashFS de la
+#   live (Lázaro instala con apk y no lo usa).
+# - Se saltan los módulos de OpenRC y localecfg, que escribe
+#   /etc/locale.gen y Void no lo usa (docs/notas-fase-0.md, 1.1).
+# El nombre lleva el prefijo pulso- para no chocar si Void empaqueta un
+# día "calamares".
+#
+# La suma sha256 la comprueba la CI contra la sha512 que Lázaro ya
+# verificó (CALAMARES_SHA512 en config.env).
+pkgname=pulso-calamares
+version=3.4.3
+revision=1
+build_style=cmake
+configure_args="-DWITH_QT6=ON -DWITH_PYTHON=ON -DWITH_PYBIND11=ON
+ -DBUILD_TESTING=OFF -DBUILD_SCHEMA_TESTING=OFF -DBUILD_CRASH_REPORTING=OFF
+ -DINSTALL_CONFIG=OFF
+ -DSKIP_MODULES=dracut;dracutlukscfg;initcpio;initcpiocfg;initramfs;initramfscfg;mkinitfs;plymouthcfg;services-systemd;services-openrc;openrcdmcryptcfg;plasmalnf;zfs;zfshostid;interactiveterminal;dummycpp;dummyprocess;dummypython;dummypythonqt;oemid;tracking;unpackfsc;rawfs;fsresizer;luksbootkeyfile;luksopenswaphookcfg;localecfg"
+hostmakedepends="extra-cmake-modules gettext pkg-config python3 qt6-base qt6-tools"
+makedepends="qt6-base-devel qt6-svg-devel qt6-declarative-devel qt6-tools-devel
+ kf6-kcoreaddons-devel kf6-kcrash-devel kf6-kconfig-devel kf6-ki18n-devel
+ kf6-kwidgetsaddons-devel kpmcore-devel polkit-qt6-devel yaml-cpp-devel
+ python3-devel libpwquality-devel"
+# Lo que Calamares llama como programa (xbps-src ya agrega las
+# bibliotecas que enlaza): rsync para unpackfs, las herramientas de
+# sistemas de archivos y la lista de teclados de X.
+depends="kpmcore qt6-svg qt6-declarative python3 rsync e2fsprogs dosfstools
+ cryptsetup xkeyboard-config"
+short_desc="Distribution-independent installer framework (Pulso Linux build)"
+maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
+license="GPL-3.0-or-later"
+homepage="https://calamares.codeberg.page/"
+distfiles="https://codeberg.org/Calamares/calamares/releases/download/v${version}/calamares-${version}.tar.gz"
+checksum=0000000000000000000000000000000000000000000000000000000000000000
+
+pulso-calamares-devel_package() {
+	short_desc+=" - development files"
+	depends="${sourcepkg}>=${version}_${revision}"
+	pkg_install() {
+		vmove usr/include
+		vmove usr/lib/cmake
+		vmove "usr/lib/*.so"
+	}
+}
