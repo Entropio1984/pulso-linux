@@ -13,7 +13,9 @@
 #  3. de nuevo el principal (vuelta atrás) y apaga.
 #
 # Plymouth se cierra de una forma distinta según el arranque (notas
-# 2.5): 1 y 3 al final de la etapa 1 de runit, 2 lo deja para LightDM.
+# 2.5): 1 y 2 al final de la etapa 1 de runit; 3 lo deja para LightDM.
+# Así cada comparación cambia una sola cosa: 1 contra 2, el kernel (con
+# el mismo cierre); 1 contra 3, el cierre (con el mismo kernel).
 S=/dev/ttyS0
 E=/var/lib/pulso-prueba
 # shellcheck source=grub.sh
@@ -71,9 +73,14 @@ dato "machine-id: $(cat /etc/machine-id 2>/dev/null)"
 dato "raíz: $(findmnt -no SOURCE,FSTYPE / | una_linea)| /boot: $(findmnt -no SOURCE,FSTYPE /boot | una_linea)"
 dato "grubenv: $(grub-editenv list 2>&1 | una_linea)"
 dato "teclado: $(grep -h '^KEYMAP=' /etc/rc.conf /etc/vconsole.conf 2>/dev/null | una_linea)"
-dato "video: $(dmesg | grep -iE 'bochs|simpledrm|virtio.gpu|fbcon: ' | head -n 4 | cut -c1-120 | una_linea)"
+# Video: los mensajes del kernel (sin las tablas ACPI, que se llaman BOCHS
+# en QEMU), las tarjetas y la configuración del kernel que decide qué
+# pantalla hay antes de que cargue bochs.
+dato "video: $(dmesg | grep -iE 'drm|fbcon|efifb|vesafb|simplefb|bochs|virtio.gpu' | grep -v 'ACPI' | head -n 8 | cut -c1-120 | una_linea)"
+dato "tarjetas: $(ls /sys/class/drm 2>/dev/null | una_linea)| fb0: $(cat /sys/class/graphics/fb0/name 2>/dev/null)"
+dato "config del kernel: $(grep -hE '^CONFIG_(DRM_SIMPLEDRM|SYSFB_SIMPLEFB|FB_EFI|FB_VESA|DRM_FBDEV_EMULATION|FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER|DRM_BOCHS)=' "/boot/config-$(uname -r)" 2>/dev/null | una_linea)"
 dato "servicios caídos: $(sv status /var/service/* 2>/dev/null | grep -v '^run:' | cut -d: -f2 | una_linea)"
-dato "plymouth en el registro: $(grep -ih plymouth /var/log/socklog/everything/current 2>/dev/null | tail -n 3 | cut -c1-160 | una_linea)"
+dato "plymouth en el registro: $(grep -ih plymouth /var/log/socklog/everything/current 2>/dev/null | grep -v 'ommand line' | tail -n 4 | cut -c1-160 | una_linea)"
 
 principal=$(kernel_version linux)
 respaldo=$(kernel_version linux-lts)
@@ -109,7 +116,7 @@ case $n in
 			falla "después de 50-grub, saved_entry no coincide con el menú nuevo"
 		fi
 	fi
-	echo lightdm > "$E/plymouth-salida"
+	echo etapa1 > "$E/plymouth-salida"
 	if grub-reboot "$e_respaldo"; then
 		dato "grub-reboot $e_respaldo; grubenv: $(grub-editenv list | una_linea)"
 	else
@@ -131,7 +138,7 @@ case $n in
 	else
 		falla "next_entry sigue puesto ($siguiente): GRUB no pudo escribir grubenv"
 	fi
-	echo etapa1 > "$E/plymouth-salida"
+	echo lightdm > "$E/plymouth-salida"
 	decir "REINICIO"
 	sync
 	reboot
@@ -142,6 +149,8 @@ case $n in
 	else
 		falla "después de la prueba única arrancó $kernel y no el principal ($principal)"
 	fi
+	# El otro firmware empieza otra vez con el cierre de la etapa 1.
+	echo etapa1 > "$E/plymouth-salida"
 	decir "APAGADO"
 	sync
 	poweroff

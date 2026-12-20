@@ -36,7 +36,11 @@ trabajo `instalacion` de `.github/workflows/fase0.yml`.
    el programa escribe la clave por el teclado (lleva ñ y @, con las
    posiciones del teclado latinoamericano) cuando ve el campo del tema de
    Plymouth. También saca capturas seguidas de Plymouth a LightDM, para
-   ver si se asoma la consola de texto.
+   ver si se asoma la consola de texto. Plymouth se cierra de dos formas
+   (notas 2.5): en los arranques 1 y 2 al final de la etapa 1 de runit,
+   en el 3 lo cierra LightDM. Así 1 contra 2 compara los kernels con el
+   mismo cierre, y 1 contra 3 los cierres con el mismo kernel. Al final
+   gana el cierre que deja ver LightDM sin la consola en BIOS y en UEFI.
 
 ## Qué no es como en una instalación de verdad
 

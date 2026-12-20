@@ -38,6 +38,13 @@ CONF=/run/pulso/calamares
 CLAVE='pulso-ñ@2026'
 RESPALDO='pulso2026'
 mkdir -p "$S/capturas" /run/pulso
+# cryptsetup (device-mapper) espera a que udev confirme cada dispositivo
+# nuevo con un semáforo. /run/udev es el del runner, así que cree que hay
+# udev, pero la confirmación del udev del runner no llega al semáforo del
+# contenedor: "cryptsetup open" esperaba para siempre (la prueba luks
+# llegaba al límite de 2 horas). Sin udev, device-mapper crea los nodos
+# en /dev él mismo. Vale también para Calamares, que hereda el entorno.
+export DM_DISABLE_UDEV=1
 
 seccion() { echo "::group::$*"; }
 fin_seccion() { echo "::endgroup::"; }
@@ -51,8 +58,8 @@ limpiar() {
 		/run/rootfsbase /run/pulso/sq /run/pulso/iso; do
 		mountpoint -q "$m" && umount -l "$m"
 	done
-	for d in /dev/mapper/luks-*; do
-		[ -e "$d" ] && cryptsetup close "${d##*/}" 2>/dev/null
+	for d in /dev/mapper/luks-* /dev/mapper/pulso-revision; do
+		[ -e "$d" ] && timeout 60 cryptsetup close "${d##*/}" 2>/dev/null
 	done
 	[ -n "${DISCO:-}" ] && losetup -d "$DISCO" 2>/dev/null
 	true
@@ -239,14 +246,23 @@ PERSONA=$!
 # Calamares no se cierra solo si falla: muestra el error y espera a que
 # alguien lo cierre. Se lo corta al ver el error en el registro, si no
 # empieza a instalar en 5 minutos (se quedó en una pantalla), si terminó
-# los trabajos y sigue abierto 2 minutos después, si deja de escribir en
-# el registro 15 minutos (la --post-copia escribe cada pocos segundos) o
-# a los 50 minutos. "uninhibitSleep" lo escribe la cola de trabajos al
-# terminar (JobQueue::finished).
+# los trabajos y sigue abierto 2 minutos después, si pasa 15 minutos sin
+# anotar nada nuevo (la --post-copia escribe cada pocos segundos) o a los
+# 50 minutos. "uninhibitSleep" lo escribe la cola de trabajos al terminar
+# (JobQueue::finished). La presentación anota "Next slide" cada segundo
+# mientras instala: esas líneas no cuentan como algo nuevo (con un
+# trabajo colgado, la prueba luks solo se cortaba a los 50 minutos).
 estado=sigue
+lineas=0
+ultima=$inicio
 while kill -0 "$CALAMARES" 2>/dev/null; do
 	ahora=$(date +%s)
-	callado=$((ahora - $(stat -c %Y "$LOG" 2>/dev/null || echo "$inicio")))
+	n=$(grep -avc 'Next slide' "$LOG" 2>/dev/null) || n=0
+	if [ "$n" != "$lineas" ]; then
+		lineas=$n
+		ultima=$ahora
+	fi
+	callado=$((ahora - ultima))
 	if grep -q 'Installation failed:' "$LOG" 2>/dev/null; then
 		estado=fallo
 	elif grep -q 'STARTUP: failed modules' "$LOG" 2>/dev/null; then
@@ -285,7 +301,7 @@ case $estado in
 fallo) falla "Calamares terminó con error: $(grep -a -A2 'Installation failed:' "$S/calamares.log" | tr -s ' ' | tr '\n' ' ' | cut -c1-400)" ;;
 pantallas) falla "Calamares no empezó a instalar en 5 minutos: se quedó en una pantalla (ver las capturas)" ;;
 modulos) falla "Calamares no pudo cargar módulos de la secuencia: $(grep -a -E 'ERROR: (Module|STARTUP)' "$S/calamares.log" | sed 's/.*ERROR: //' | tr '\n' ' ' | cut -c1-400)" ;;
-quieto) falla "Calamares pasó 15 minutos sin escribir en su registro; lo último: $(grep -a -v '^\s*$' "$S/calamares.log" | tail -n 2 | tr -s ' ' | tr '\n' ' ' | cut -c1-300)" ;;
+quieto) falla "Calamares pasó 15 minutos sin anotar nada nuevo en su registro; lo último: $(grep -a -v -e '^\s*$' -e 'Next slide' "$S/calamares.log" | tail -n 2 | tr -s ' ' | tr '\n' ' ' | cut -c1-300)" ;;
 tiempo) falla "Calamares no terminó en 50 minutos" ;;
 abierto)
 	# Los trabajos terminaron, umount incluido: el disco sirve para los
@@ -369,14 +385,14 @@ dato "F0-5: $ntextos textos distintos para la barra: $(tail -n +2 /tmp/barra.txt
 # Lo que Calamares haya dejado montado o abierto (umount no cierra LUKS).
 findmnt -rn -o TARGET | grep '/calamares-root' | sort -r | while read -r m; do umount -l "$m"; done
 for d in /dev/mapper/luks-*; do
-	[ -e "$d" ] && cryptsetup close "${d##*/}"
+	[ -e "$d" ] && timeout 60 cryptsetup close "${d##*/}"
 done
 D=/run/pulso/destino
 mkdir -p "$D"
 if [ "$ESQUEMA" = luks ]; then
 	RAIZ_DEV=${DISCO}p4
 	BOOT_DEV=${DISCO}p3
-	if printf '%s' "$CLAVE" | cryptsetup open --key-file=- "$RAIZ_DEV" pulso-revision; then
+	if printf '%s' "$CLAVE" | timeout 120 cryptsetup open --key-file=- "$RAIZ_DEV" pulso-revision; then
 		pasa "F0-11: la raíz cifrada (LUKS2) abre con la clave de la prueba"
 		dato "LUKS: $(cryptsetup luksDump "$RAIZ_DEV" | grep -E '^Version|PBKDF|Cipher:' | sort -u | tr -s ' \t' ' ' | tr '\n' ';')"
 		mount /dev/mapper/pulso-revision "$D"
@@ -467,7 +483,7 @@ if mountpoint -q "$D"; then
 	umount "$D/boot/efi"
 	[ "$ESQUEMA" = luks ] && umount "$D/boot"
 	umount "$D"
-	[ "$ESQUEMA" = luks ] && cryptsetup close pulso-revision
+	[ "$ESQUEMA" = luks ] && timeout 60 cryptsetup close pulso-revision
 else
 	falla "no se pudo montar el destino para revisarlo"
 fi

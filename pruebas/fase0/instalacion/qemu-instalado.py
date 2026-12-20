@@ -15,13 +15,16 @@ Además, desde afuera:
   Enter (F0-11, F0-16).
 - Saca capturas seguidas desde que arranca hasta que aparece LightDM y
   clasifica cada una (Plymouth, LightDM, consola de texto, negro), para
-  ver si entre Plymouth y LightDM se asoma la consola (F0-16).
+  ver si entre Plymouth y LightDM se asoma la consola (F0-16). El agente
+  cierra Plymouth de dos formas (notas 2.5); al final se comparan y gana
+  la que deja ver LightDM sin la consola en BIOS y en UEFI.
 
 Uso: qemu-instalado.py --disco DISCO --esquema ext4|luks --salida DIR
                        [--maquina salida/instalacion/maquina.txt]
 Necesita python3-pil y python3-numpy (en el runner, con apt).
 """
 import argparse
+import codecs
 import json
 import os
 import re
@@ -76,6 +79,9 @@ class Serie:
             raise RuntimeError("no se pudo conectar a la consola serie")
         self.s.settimeout(0.05)
         self.pendiente = ""
+        # Una letra de dos bytes (la "ó") puede quedar partida entre dos
+        # lecturas del socket.
+        self.utf8 = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self.log = open(registro, "a", encoding="utf-8", errors="replace")
 
     def lineas(self):
@@ -85,7 +91,7 @@ class Serie:
             return []
         if not datos:
             raise EOFError("QEMU cerró la consola serie")
-        texto = datos.decode("utf-8", errors="replace")
+        texto = self.utf8.decode(datos)
         self.log.write(texto)
         self.log.flush()
         self.pendiente += texto.replace("\r", "")
@@ -125,16 +131,44 @@ class Qmp:
 
 
 def clasificar(a):
-    """plymouth, luks (Plymouth con el campo de la clave), lightdm, texto, negro u otro."""
+    """(clase, fondo): clase es plymouth, luks (Plymouth con el campo de la
+    clave), lightdm, texto, negro u otro; fondo dice si Plymouth pintó su
+    fondo en toda la pantalla.
+
+    Con el kernel de respaldo (6.12, corrida 50604305362) Plymouth pintó el
+    fondo solo detrás de sus dibujos y el resto quedó negro: también es
+    Plymouth, porque se ve su línea de pulso, pero se anota aparte.
+    """
     s = a[::4, ::4].astype(np.int16)
     r, g, b = s[..., 0], s[..., 1], s[..., 2]
     if ((abs(r - 37) <= 30) & (abs(g - 99) <= 35) & (abs(b - 235) <= 35)).mean() > 0.30:
-        return "lightdm"
-    if ((abs(r - 7) <= 10) & (abs(g - 11) <= 10) & (abs(b - 26) <= 12)).mean() > 0.80:
-        return "luks" if campo_visible(a) else "plymouth"
-    if ((r < 12) & (g < 12) & (b < 12)).mean() > 0.80:
-        return "texto" if ((r > 140) & (g > 140) & (b > 140)).mean() > 0.002 else "negro"
-    return "otro"
+        return "lightdm", True
+    fondo = (abs(r - 7) <= 10) & (abs(g - 11) <= 10) & (abs(b - 26) <= 12)
+    negro = (r < 12) & (g < 12) & (b < 12)
+    if fondo.mean() > 0.80:
+        return ("luks" if campo_visible(a) else "plymouth"), True
+    if (fondo | negro).mean() > 0.80 and linea_visible(a):
+        return ("luks" if campo_visible(a) else "plymouth"), False
+    if negro.mean() > 0.80:
+        # Basta una línea de texto (un "login:", unos 100 puntos encendidos a
+        # lo ancho) para que sea la consola; el cursor del ratón de X, más
+        # chico, no cuenta. En la corrida 50604305362 una línea así pasó
+        # como negro.
+        claro = (a > 100).all(axis=2)
+        if int(claro.sum()) >= 80:
+            columnas = np.nonzero(claro.any(axis=0))[0]
+            if columnas[-1] - columnas[0] >= 40:
+                return "texto", True
+        return "negro", True
+    return "otro", True
+
+
+def linea_visible(a):
+    """La línea de pulso del tema (cian) en la franja del medio."""
+    h, w = a.shape[:2]
+    z = a[int(h * 0.30):int(h * 0.60), int(w * 0.25):int(w * 0.75)].astype(np.int16)
+    cian = (z[..., 2] > 120) & (z[..., 1] > 80) & (z[..., 0] < 100)
+    return int(cian.sum()) > 200
 
 
 def banda(a):
@@ -180,6 +214,7 @@ class Prueba:
         self.clave_ok = None      # None: no se probó; True/False
         self.usar_respaldo = False
         self.respaldo_anotado = False
+        self.cierres = []         # un dict por arranque: forma, fw, n, limpio, negro
 
     def anotar(self, estado, texto):
         linea = f"{estado}: {texto}"
@@ -189,6 +224,37 @@ class Prueba:
         if estado == "NO PASA":
             self.fallas += 1
             print(f"::error title=Arranque {self.a.esquema}::{texto}", flush=True)
+        elif estado == "AVISO":
+            print(f"::warning title=Arranque {self.a.esquema}::{texto}", flush=True)
+
+    def decidir_cierre(self):
+        """Notas 2.5: se prueban las dos formas de cerrar Plymouth y gana la
+        que deja ver LightDM sin la consola de texto, en BIOS y en UEFI (si
+        las dos, la de menos negro en el medio)."""
+        formas = {}
+        for c in self.cierres:
+            formas.setdefault(c["forma"], []).append(c)
+        if not formas:
+            self.anotar("NO PASA", "F0-16: no se pudo medir ningún cierre de Plymouth")
+            return
+        partes, limpias = [], []
+        for forma, lista in sorted(formas.items()):
+            fws = sorted({c["fw"] for c in lista})
+            sucios = [f"{c['fw']} {c['n']}" for c in lista if not c["limpio"]]
+            negro = sum(c["negro"] for c in lista) / len(lista)
+            partes.append(f"{forma}: {len(lista)} arranques ({' y '.join(fws)}), consola de texto en "
+                          f"{len(sucios)}{' (' + ', '.join(sucios) + ')' if sucios else ''}, "
+                          f"~{negro:.1f} s de negro en promedio")
+            if not sucios and fws == ["bios", "uefi"]:
+                limpias.append((negro, forma))
+        self.anotar("DATO", "F0-16: comparación de los cierres de Plymouth: " + "; ".join(partes))
+        if limpias:
+            negro, forma = min(limpias)
+            self.anotar("PASA", f"F0-16: Plymouth se cierra y LightDM aparece sin la consola de texto, "
+                                f"en BIOS y en UEFI; gana el cierre {forma} (~{negro:.1f} s de negro en el medio)")
+        else:
+            self.anotar("NO PASA", "F0-16: ninguna forma de cerrar Plymouth dejó ver LightDM sin la consola "
+                                   "de texto en BIOS y en UEFI")
 
     # --- Un firmware: tres arranques que lleva el agente ------------------------
     def firmware(self, fw):
@@ -291,6 +357,9 @@ class Prueba:
                     m = re.search(r"cierre de Plymouth en este arranque: (\w+)", texto)
                     if m:
                         b.cierre = m.group(1)
+                    m = re.search(r"\] kernel: (\S+)$", texto)
+                    if m:
+                        b.kernel = m.group(1)
                 elif orden.startswith("CAPTURA"):
                     nombre = orden.split()[1] if len(orden.split()) > 1 else f"inicio-{fw}"
                     self.captura(qmp, nombre)
@@ -334,10 +403,11 @@ class Arranque:
         self.t0 = time.time()
         self.ultima = 0.0
         self.mirando = True
-        self.cuadros = []          # (segundos, clase, miniatura)
+        self.cuadros = []          # (segundos, clase, miniatura, fondo en toda la pantalla)
         self.agente = None
         self.inicio = None
         self.cierre = "?"
+        self.kernel = "?"
         self.luks = "esperando" if prueba.a.esquema == "luks" else "no"
         self.intentos = 0
         self.t_enter = 0.0
@@ -349,9 +419,9 @@ class Arranque:
 
     def cuadro(self, a, qmp):
         t = time.time() - self.t0
-        clase = clasificar(a)
+        clase, fondo = clasificar(a)
         mini = Image.fromarray(a).resize((256, 192))
-        self.cuadros.append((t, clase, mini))
+        self.cuadros.append((t, clase, mini, fondo))
         if self.luks != "no":
             self.clave(a, clase, t, qmp)
         # LightDM firme en tres cuadros seguidos: ya se vio la transición.
@@ -425,14 +495,21 @@ class Arranque:
             return
         clases = [x[1] for x in c]
         et = self.etiqueta()
-        resumen = " ".join(f"{t:.1f}:{k}" for t, k, _ in c if k != "lightdm")[:900]
-        self.p.anotar("DATO", f"{et} cuadros (segundos:clase) hasta LightDM: {resumen}")
+        resumen = " ".join(f"{t:.1f}:{k}{'' if f else '*'}" for t, k, _, f in c if k != "lightdm")[:900]
+        self.p.anotar("DATO", f"{et} cuadros (segundos:clase; * = Plymouth sin fondo en toda la pantalla) "
+                              f"hasta LightDM: {resumen}")
         if "plymouth" not in clases and "luks" not in clases:
             self.p.anotar("NO PASA", f"{et} F0-16: no se vio la pantalla de Plymouth en ningún cuadro")
             self.hoja(0, len(c))
             return
         primero_p = next(i for i, k in enumerate(clases) if k in ("plymouth", "luks"))
         self.p.anotar("DATO", f"{et} Plymouth en pantalla a los {c[primero_p][0]:.1f} s")
+        de_plymouth = [x for x in c if x[1] in ("plymouth", "luks")]
+        sin_fondo = sum(1 for x in de_plymouth if not x[3])
+        if sin_fondo:
+            self.p.anotar("AVISO", f"{et} F0-16: con el kernel {self.kernel}, Plymouth pintó su fondo solo detrás "
+                                   f"de los dibujos en {sin_fondo} de {len(de_plymouth)} cuadros; el resto de la "
+                                   f"pantalla quedó negro")
         if "lightdm" not in clases:
             self.p.anotar("NO PASA", f"{et} F0-16: LightDM no apareció en las capturas")
             self.hoja(max(0, len(c) - 12), len(c))
@@ -446,10 +523,14 @@ class Arranque:
         detalle = (f"cierre {self.cierre}: Plymouth hasta {c[ip][0]:.1f} s, LightDM a los {c[il][0]:.1f} s; "
                    f"en el medio ~{dur('negro'):.1f} s de negro, ~{dur('texto'):.1f} s de consola de texto"
                    f" y ~{dur('otro'):.1f} s de otra cosa")
+        # Cada arranque es un dato: lo que pasa o no pasa es la comparación de
+        # las dos formas de cierre, al final (Prueba.decidir_cierre).
         if texto == 0:
-            self.p.anotar("PASA", f"{et} F0-16: de Plymouth a LightDM sin que se vea la consola ({detalle})")
+            self.p.anotar("DATO", f"{et} F0-16: de Plymouth a LightDM sin que se vea la consola ({detalle})")
         else:
-            self.p.anotar("NO PASA", f"{et} F0-16: entre Plymouth y LightDM se ve la consola de texto ({detalle})")
+            self.p.anotar("DATO", f"{et} F0-16: entre Plymouth y LightDM se ve la consola de texto ({detalle})")
+        self.p.cierres.append({"forma": self.cierre, "fw": self.fw, "n": self.agente or self.n,
+                               "limpio": texto == 0, "negro": dur("negro")})
         # Hoja: el primer cuadro de Plymouth y la transición.
         self.hoja(max(0, ip - 3), min(len(c), il + 2), extra=[primero_p])
 
@@ -462,10 +543,10 @@ class Arranque:
         hoja = Image.new("RGB", (cols * 260, filas * 214), (40, 40, 40))
         d = ImageDraw.Draw(hoja)
         for j, i in enumerate(indices):
-            t, k, mini = self.cuadros[i]
+            t, k, mini, fondo = self.cuadros[i]
             x, y = (j % cols) * 260 + 2, (j // cols) * 214 + 2
             hoja.paste(mini, (x, y))
-            d.text((x + 2, y + 194), f"{t:5.1f} s  {k}", fill=(255, 255, 255))
+            d.text((x + 2, y + 194), f"{t:5.1f} s  {k}{'' if fondo else ' sin fondo'}", fill=(255, 255, 255))
         hoja.save(os.path.join(self.p.salida, f"transicion-{self.fw}-{self.agente or self.n}.jpg"), quality=75)
 
 
@@ -481,6 +562,7 @@ def main():
     print("KVM:", "sí" if os.access("/dev/kvm", os.R_OK | os.W_OK) else "no (TCG, mucho más lento)", flush=True)
     for fw in ("uefi", "bios"):
         p.firmware(fw)
+    p.decidir_cierre()
     if p.a.esquema == "luks" and p.clave_ok is None:
         p.anotar("NO PASA", "F0-11: no se llegó a probar la clave de LUKS")
     try:

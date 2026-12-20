@@ -18,6 +18,7 @@ for f in "$dir"/*/resultado.txt; do
 			PASA) e="✅ pasa" ;;
 			"NO PASA") e="❌ no pasa" ;;
 			"NO CONCLUYENTE") e="⚠️ no concluyente" ;;
+			AVISO) e="⚠️ aviso" ;;
 			DATO) e="ℹ️ dato" ;;
 			*) e=$estado ;;
 		esac
