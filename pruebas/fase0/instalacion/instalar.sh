@@ -162,30 +162,73 @@ LANG=es_ES.UTF-8 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software \
 CALAMARES=$!
 
 # La persona: las pantallas de idioma, teclado y usuario ya vienen llenas
-# (sus .conf), así que alcanza con apretar "Siguiente" (Alt+S en español)
-# y, en la última, "Instalar" (Alt+I), hasta que empieza la instalación.
-# Una tecla cada 4 s, para que cada pantalla salga en las capturas.
-persona() {
-	local i w c ancho tecla
-	: > "$S/persona.activa"
-	trap 'rm -f "$S/persona.activa"' EXIT
-	for i in $(seq 60); do
-		grep -q 'Starting job' "$LOG" 2>/dev/null && return 0
-		kill -0 "$CALAMARES" 2>/dev/null || return 1
-		w=
-		for c in $(xdotool search --onlyvisible --pid "$CALAMARES" 2>/dev/null); do
-			ancho=$(xdotool getwindowgeometry "$c" 2>/dev/null | sed -n 's/.*Geometry: \([0-9]*\)x.*/\1/p')
-			if [ "${ancho:-0}" -ge 800 ]; then w=$c; break; fi
-		done
-		if [ -n "$w" ]; then
-			tecla=alt+s
-			[ $((i % 2)) = 0 ] && tecla=alt+i
-			timeout 5 xdotool windowfocus --sync "$w" 2>/dev/null && xdotool key "$tecla" &&
-				echo "$(date +%T) $tecla (ventana $w)" >> "$S/persona.txt"
-		fi
-		sleep 4
+# (sus .conf), así que alcanza con apretar el botón de avanzar de cada
+# una con su atajo, una sola vez y mirando que la pantalla cambie:
+# - idioma: "&Next". Calamares crea los botones con un texto sin traducir
+#   y recién los traduce al pasar de pantalla (en la primera corrida se
+#   vio "Back / Next / Cancel" en inglés). Si no avanza, "&Siguiente".
+# - teclado: "&Siguiente" (Alt+S).
+# - usuario: "&Instalar" (Alt+I), porque después viene la instalación.
+# Un atajo que no corresponde a ningún botón no se pierde: Qt se lo da al
+# campo que tiene el foco como si fuera una letra (Alt+I en la lista de
+# regiones eligió "Indian" y la zona quedó en Madagascar; en un campo de
+# texto, escribe la letra). Por eso nada de apretar teclas a ciegas: en
+# idioma las dos letras de prueba no eligen ninguna región; en las otras
+# pantallas hay un solo intento.
+ventana_calamares() {
+	local c ancho
+	for c in $(xdotool search --onlyvisible --pid "$CALAMARES" 2>/dev/null); do
+		ancho=$(xdotool getwindowgeometry "$c" 2>/dev/null | sed -n 's/.*Geometry: \([0-9]*\)x.*/\1/p')
+		if [ "${ancho:-0}" -ge 800 ]; then echo "$c"; return 0; fi
 	done
 	return 1
+}
+cambio_de_pantalla() { # ANTES DESPUÉS -> píxeles distintos (999999 si cambió el tamaño)
+	python3 -I - "$1" "$2" <<'EOF'
+import sys
+from PIL import Image, ImageChops
+a, b = (Image.open(f).convert("RGB") for f in sys.argv[1:3])
+if a.size != b.size:
+    print(999999)
+else:
+    # Por canal: dos colores con el mismo brillo también cuentan.
+    r, g, b = ImageChops.difference(a, b).split()
+    m = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    print(m.point(lambda v: 255 if v > 25 else 0).histogram()[255])
+EOF
+}
+persona() {
+	local w pagina nombre tecla avanzo distintos
+	: > "$S/persona.activa"
+	trap 'rm -f "$S/persona.activa"' EXIT
+	for _ in $(seq 60); do
+		kill -0 "$CALAMARES" 2>/dev/null || return 1
+		w=$(ventana_calamares) && break
+		sleep 2
+	done
+	[ -n "$w" ] || { echo "$(date +%T) no apareció la ventana de Calamares" >> "$S/persona.txt"; return 1; }
+	sleep 4 # que la primera pantalla termine de armarse
+	for pagina in "idioma:alt+n alt+s" "teclado:alt+s" "usuario:alt+i"; do
+		nombre=${pagina%%:*}
+		avanzo=
+		for tecla in ${pagina#*:}; do
+			magick import -window "$w" "$S/persona-antes.png" 2>/dev/null
+			timeout 5 xdotool windowfocus --sync "$w" 2>/dev/null
+			xdotool key "$tecla"
+			sleep 4
+			magick import -window "$w" "$S/persona-despues.png" 2>/dev/null
+			distintos=$(cambio_de_pantalla "$S/persona-antes.png" "$S/persona-despues.png" 2>/dev/null)
+			echo "$(date +%T) $nombre: $tecla, $distintos píxeles distintos" >> "$S/persona.txt"
+			if [ "${distintos:-0}" -gt 40000 ]; then avanzo=1; break; fi
+			# Algo cambió, pero no la pantalla entera: no se aprieta nada más.
+			[ "${distintos:-0}" -gt 5000 ] && break
+		done
+		if [ -z "$avanzo" ]; then
+			echo "$(date +%T) $nombre: la pantalla no avanzó" >> "$S/persona.txt"
+			return 1
+		fi
+	done
+	return 0
 }
 : > "$S/persona.txt"
 persona &
