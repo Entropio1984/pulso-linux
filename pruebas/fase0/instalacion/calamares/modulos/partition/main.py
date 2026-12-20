@@ -13,7 +13,10 @@ disco arranque con BIOS y con UEFI:
 - luks: BIOS boot, EFI, /boot ext4 (1 GiB, sin cifrar: GRUB escribe ahí
   grubenv) y raíz ext4 dentro de LUKS2, como lo crea kpmcore.
 
-Configuración (pulsoparticion.conf, la escribe instalar.sh): disco,
+Se llama "partition" como el módulo de Calamares porque bootloader lo
+exige antes que él en la secuencia (module.desc).
+
+Configuración (partition.conf, la escribe instalar.sh): disco,
 esquema, clave y respaldo. La clave lleva ñ y @ (se escribe en QEMU con
 el teclado latinoamericano); el respaldo, solo letras y números, va en
 una segunda ranura de LUKS para que la prueba de arranque pueda seguir
@@ -36,7 +39,7 @@ def pretty_name():
 
 
 def correr(args, entrada=None):
-    libcalamares.utils.debug("pulsoparticion: " + " ".join(args))
+    libcalamares.utils.debug("partition (prueba): " + " ".join(args))
     r = subprocess.run(args, input=entrada, capture_output=True)
     if r.returncode != 0:
         raise RuntimeError("{} falló ({}): {}".format(
@@ -142,6 +145,6 @@ def run():
     gs.insert("efiSystemPartition", "/boot/efi")
     gs.insert("bootLoader", {"installPath": disco, "name": disco})
     for q in lista:
-        libcalamares.utils.debug("pulsoparticion: {device} {fs} {mountPoint} {uuid}".format(**q))
+        libcalamares.utils.debug("partition (prueba): {device} {fs} {mountPoint} {uuid}".format(**q))
     libcalamares.job.setprogress(1.0)
     return None

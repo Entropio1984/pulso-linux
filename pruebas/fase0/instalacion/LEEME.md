@@ -13,9 +13,11 @@ trabajo `instalacion` de `.github/workflows/fase0.yml`.
    disco desde afuera y revisa lo que quedó.
 2. **Calamares** (`calamares/`) sigue la secuencia de las notas (1.1),
    toda en `exec`, con dos módulos que solo existen acá:
-   - `pulsoparticion` hace lo que haría la pantalla de particionado con
-     "borrar el disco" (GPT con partición BIOS boot y EFI, para que el
-     mismo disco arranque con los dos firmwares).
+   - `partition` (el de `calamares/modulos/`, no el de Calamares) hace
+     lo que haría la pantalla de particionado con "borrar el disco" (GPT
+     con partición BIOS boot y EFI, para que el mismo disco arranque con
+     los dos firmwares). Lleva el nombre del módulo de Calamares porque
+     `bootloader` lo exige antes que él en la secuencia.
    - `pulsoextras` es el prototipo del módulo de Pulso: llama a la
      `--post-copia` y convierte sus líneas `PULSO-PROGRESO` en la barra.
 3. **La `--post-copia` de prueba**: `post-copia-anfitrion.sh` (afuera:

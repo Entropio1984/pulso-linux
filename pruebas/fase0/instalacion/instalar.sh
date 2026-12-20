@@ -97,7 +97,8 @@ mkdir -p "$CONF/modules"
 cp -a /usr/share/calamares/. "$CONF/"
 cp "$I/calamares/settings.conf" "$CONF/"
 cp "$I"/calamares/modules/*.conf "$CONF/modules/"
-cat > "$CONF/modules/pulsoparticion.conf" <<EOF
+# El "partition" de la prueba (calamares/modulos/partition) lee esto.
+cat > "$CONF/modules/partition.conf" <<EOF
 ---
 disco: "$DISCO"
 esquema: "$ESQUEMA"
@@ -119,12 +120,20 @@ chmod 755 "$I/post-copia-anfitrion.sh"
 
 # --- Pantalla virtual y capturas -----------------------------------------------
 export DISPLAY=:5
-Xvfb :5 -screen 0 1280x800x24 -br -nolisten tcp > "$S/xvfb.log" 2>&1 &
+# -noreset: sin eso Xvfb se reinicia cuando se va su último cliente y
+# pierde la distribución de teclado que acaba de poner setxkbmap (pasó en
+# la primera corrida: Calamares vio "us").
+Xvfb :5 -screen 0 1280x800x24 -br -nolisten tcp -noreset > "$S/xvfb.log" 2>&1 &
 XVFB=$!
 for _ in $(seq 50); do [ -e /tmp/.X11-unix/X5 ] && break; sleep 0.2; done
-# La pantalla de teclado de Calamares toma la distribución que tiene X.
+# La pantalla de teclado de Calamares toma la distribución que tiene X, y
+# de ahí sale el teclado de la consola del destino (la-latin1), con el
+# que la prueba de arranque escribe la clave de LUKS.
 setxkbmap latam
-dato "teclado de X para Calamares: $(setxkbmap -query | tr -s ' ' | tr '\n' ' ')"
+teclado_x=$(setxkbmap -query | tr -s ' ' | tr '\n' ' ')
+dato "teclado de X para Calamares: $teclado_x"
+[[ $teclado_x == *"layout: latam "* ]] ||
+	falla "X no quedó con el teclado latinoamericano: Calamares va a configurar otro"
 # Una captura cada 2 s; las que se sacan mientras corre la --post-copia
 # llevan "-pc" (sirven para ver la barra durante DKMS, F0-5).
 (
@@ -142,19 +151,28 @@ CAPTURAS=$!
 LOG=/root/.cache/calamares/session.log
 rm -f "$LOG"
 inicio=$(date +%s)
-LANG=es_ES.UTF-8 QT_QPA_PLATFORM=xcb \
+# Sin OpenGL en el contenedor: QtQuick (la presentación) dibuja por software.
+LANG=es_ES.UTF-8 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software \
 	calamares -D6 -c "$CONF" > "$S/calamares-salida.txt" 2>&1 &
 CALAMARES=$!
+# Calamares no se cierra solo si falla: muestra el error y espera a que
+# alguien lo cierre. Se lo corta al ver el error en el registro, si deja
+# de escribir en él 15 minutos (la --post-copia escribe cada pocos
+# segundos) o a los 50 minutos.
 estado=sigue
 while kill -0 "$CALAMARES" 2>/dev/null; do
+	ahora=$(date +%s)
 	if grep -q 'Installation failed:' "$LOG" 2>/dev/null; then
 		estado=fallo
-		sleep 8 # que la captura muestre el aviso de error
-		kill "$CALAMARES"
-		break
-	fi
-	if [ $(($(date +%s) - inicio)) -gt 3000 ]; then
+	elif grep -q 'STARTUP: failed modules' "$LOG" 2>/dev/null; then
+		estado=modulos
+	elif [ $((ahora - $(stat -c %Y "$LOG" 2>/dev/null || echo "$inicio"))) -gt 900 ]; then
+		estado=quieto
+	elif [ $((ahora - inicio)) -gt 3000 ]; then
 		estado=tiempo
+	fi
+	if [ "$estado" != sigue ]; then
+		sleep 8 # que la captura muestre lo que había en la pantalla
 		kill "$CALAMARES"
 		break
 	fi
@@ -173,6 +191,8 @@ fin_seccion
 
 case $estado in
 fallo) falla "Calamares terminó con error: $(grep -a -A2 'Installation failed:' "$S/calamares.log" | tr -s ' ' | tr '\n' ' ' | cut -c1-400)" ;;
+modulos) falla "Calamares no pudo cargar módulos de la secuencia: $(grep -a -E 'ERROR: (Module|STARTUP)' "$S/calamares.log" | sed 's/.*ERROR: //' | tr '\n' ' ' | cut -c1-400)" ;;
+quieto) falla "Calamares pasó 15 minutos sin escribir en su registro; lo último: $(grep -a -v '^\s*$' "$S/calamares.log" | tail -n 2 | tr -s ' ' | tr '\n' ' ' | cut -c1-300)" ;;
 tiempo) falla "Calamares no terminó en 50 minutos" ;;
 *)
 	if [ "$codigo" = 0 ]; then

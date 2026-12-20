@@ -1,0 +1,10 @@
+# Solo para la prueba de instalación de la CI (fase 0): reemplaza a la
+# pantalla de particionado, que necesita a alguien que haga clic. Se
+# llama "partition", como el módulo de Calamares, porque bootloader lo
+# exige antes que él (requiredModules); settings.conf pone esta carpeta
+# primera en modules-search para que gane al instalado.
+---
+type: "job"
+name: "partition"
+interface: "python"
+script: "main.py"

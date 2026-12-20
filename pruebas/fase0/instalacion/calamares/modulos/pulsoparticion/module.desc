@@ -1,7 +1,0 @@
-# Solo para la prueba de instalación de la CI (fase 0): reemplaza a la
-# pantalla de particionado, que necesita a alguien que haga clic.
----
-type: "job"
-name: "pulsoparticion"
-interface: "python"
-script: "main.py"

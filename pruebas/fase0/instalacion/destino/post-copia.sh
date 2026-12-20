@@ -111,7 +111,7 @@ progreso 8 "Configurando el idioma"
 for l in "$IDIOMA" en_US.UTF-8 es_ES.UTF-8 pt_BR.UTF-8; do
 	sed -i -E "s|^#($l UTF-8)|\1|" /etc/default/libc-locales
 done
-xbps-reconfigure -f glibc-locales
+con_latido 8 11 "Configurando el idioma" -- xbps-reconfigure -f glibc-locales
 echo "LANG=$IDIOMA" > /etc/locale.conf
 dato "locales: $(grep -vE '^#|^$' /etc/default/libc-locales | tr '\n' ' ')"
 
@@ -221,8 +221,10 @@ for k in $(kernels); do
 	antes=$(stat -c %Y "$ko")
 	paquete=$(xbps-query -o "/usr/lib/modules/$k/modules.order" 2>/dev/null | sed 's/: .*//; s/-[^-]*$//' | head -n 1)
 	[ -n "$paquete" ] || paquete=$(xbps-query -o "/boot/vmlinuz-$k" | sed 's/: .*//; s/-[^-]*$//' | head -n 1)
-	salida=$(xbps-reconfigure -f "$paquete" 2>&1 || true)
-	echo "$salida" | sed 's/^/   | /'
+	con_latido 80 82 "Revisando los ganchos del kernel $k" -- \
+		sh -c 'xbps-reconfigure -f "$1" > /tmp/pulso-f06.log 2>&1' f06 "$paquete" || true
+	salida=$(cat /tmp/pulso-f06.log 2>/dev/null)
+	rm -f /tmp/pulso-f06.log
 	despues=$(stat -c %Y "$ko")
 	if [ "$antes" = "$despues" ] && ! echo "$salida" | grep -q "Building DKMS module 'pulso-prueba"; then
 		dato "F0-6 PASA: xbps-reconfigure -f $paquete no recompiló el módulo DKMS ya compilado"
@@ -235,19 +237,25 @@ done
 # --- 9. Initramfs de cada kernel, con dracut directo ---------------------------
 progreso 82 "Preparando el arranque"
 paso "9. initramfs"
-# Primero, la prueba de qué teclado lleva el initramfs si solo está
-# /etc/rc.conf (como Void lo lee): se aparta vconsole.conf un momento.
+# Las pruebas y los lsinitrd de este paso corren con latido, como todo lo
+# que tarda: F0-5 mide la --post-copia entera.
+# Primero, qué teclado lleva el initramfs si solo está /etc/rc.conf (como
+# Void lo lee): se aparta vconsole.conf un momento.
 k1=$(kernels | head -n 1)
-mv /etc/vconsole.conf /etc/vconsole.conf.aparte
-dracut -q --force /tmp/initramfs-solo-rcconf.img "$k1" || true
-mv /etc/vconsole.conf.aparte /etc/vconsole.conf
-mapa=$(lsinitrd /tmp/initramfs-solo-rcconf.img 2>/dev/null | grep -oE 'keymaps/[^ ]+\.map(\.gz)?' | head -n 3 | tr '\n' ' ')
-cfg=$(lsinitrd -f etc/vconsole.conf /tmp/initramfs-solo-rcconf.img 2>/dev/null | tr '\n' ' ')
-dato "teclado del initramfs solo con rc.conf: ${mapa:-ninguno}; vconsole.conf adentro: ${cfg:-no hay}"
-rm -f /tmp/initramfs-solo-rcconf.img
+probar_solo_rcconf() {
+	mv /etc/vconsole.conf /etc/vconsole.conf.aparte
+	dracut -q --force /tmp/initramfs-solo-rcconf.img "$k1" || true
+	mv /etc/vconsole.conf.aparte /etc/vconsole.conf
+	mapa=$(lsinitrd /tmp/initramfs-solo-rcconf.img 2>/dev/null | grep -oE 'keymaps/[^ ]+\.map(\.gz)?' | head -n 3 | tr '\n' ' ')
+	cfg=$(lsinitrd -f etc/vconsole.conf /tmp/initramfs-solo-rcconf.img 2>/dev/null | tr '\n' ' ')
+	dato "teclado del initramfs solo con rc.conf: ${mapa:-ninguno}; vconsole.conf adentro: ${cfg:-no hay}"
+	rm -f /tmp/initramfs-solo-rcconf.img
+}
+con_latido 82 83 "Preparando el arranque" -- probar_solo_rcconf || true
+[ -e /etc/vconsole.conf ] || mv /etc/vconsole.conf.aparte /etc/vconsole.conf
 # Con la raíz cifrada, ¿hostonly mete solo el módulo crypt? Desde el
 # chroot tiene que darse cuenta por /proc/self/mountinfo y udev.
-if grep -qvE '^[[:space:]]*(#|$)' /etc/crypttab 2>/dev/null; then
+probar_cifrado() {
 	dracut -q --force /tmp/initramfs-cifrado.img "$k1" || true
 	if lsinitrd /tmp/initramfs-cifrado.img 2>/dev/null | grep -qE 'cryptroot-ask|/cryptsetup$'; then
 		dato "F0-11 PASA: dracut hostonly, corriendo en el chroot, incluyó crypt para la raíz cifrada"
@@ -259,18 +267,25 @@ add_dracutmodules+=" crypt "
 EOF
 	fi
 	rm -f /tmp/initramfs-cifrado.img
+}
+if grep -qvE '^[[:space:]]*(#|$)' /etc/crypttab 2>/dev/null; then
+	con_latido 83 84 "Preparando el arranque" -- probar_cifrado || true
 fi
-avance=82
+analizar_initramfs() { # KERNEL
+	lista=$(lsinitrd "/boot/initramfs-$1.img")
+	dato "initramfs $1: $(stat -c %s "/boot/initramfs-$1.img") bytes"
+	dato "initramfs $1 tema: $(echo "$lista" | grep -c 'plymouth/themes/pulso-prueba/') archivos de pulso-prueba; script.so: $(echo "$lista" | grep -c 'plymouth/script.so')"
+	dato "initramfs $1 teclado: $(echo "$lista" | grep -oE 'keymaps/[^ ]+\.map(\.gz)?' | head -n 3 | tr '\n' ' ') | vconsole.conf: $(lsinitrd -f etc/vconsole.conf "/boot/initramfs-$1.img" 2>/dev/null | tr '\n' ' ')"
+	dato "initramfs $1 cifrado: $(echo "$lista" | grep -cE 'cryptsetup$|cryptroot-ask') archivos; crypttab: $(lsinitrd -f etc/crypttab "/boot/initramfs-$1.img" 2>/dev/null | grep -v '^#' | tr -s ' ' | tr '\n' ' ')"
+	dato "initramfs $1 video: $(echo "$lista" | grep -oE '(bochs|virtio-gpu|virtio_gpu|simpledrm|hyperv_drm)[^ ]*\.ko[^ ]*' | sort -u | tr '\n' ' ')"
+}
+avance=84
 for k in $(kernels); do
-	con_latido "$avance" $((avance + 6)) "Preparando el arranque del kernel $k" -- \
+	con_latido "$avance" $((avance + 5)) "Preparando el arranque del kernel $k" -- \
 		dracut --force "/boot/initramfs-$k.img" "$k"
+	con_latido $((avance + 5)) $((avance + 6)) "Preparando el arranque del kernel $k" -- \
+		analizar_initramfs "$k" || true
 	avance=$((avance + 6))
-	lista=$(lsinitrd "/boot/initramfs-$k.img")
-	dato "initramfs $k: $(stat -c %s "/boot/initramfs-$k.img") bytes"
-	dato "initramfs $k tema: $(echo "$lista" | grep -c 'plymouth/themes/pulso-prueba/') archivos de pulso-prueba; script.so: $(echo "$lista" | grep -c 'plymouth/script.so')"
-	dato "initramfs $k teclado: $(echo "$lista" | grep -oE 'keymaps/[^ ]+\.map(\.gz)?' | head -n 3 | tr '\n' ' ') | vconsole.conf: $(lsinitrd -f etc/vconsole.conf "/boot/initramfs-$k.img" 2>/dev/null | tr '\n' ' ')"
-	dato "initramfs $k cifrado: $(echo "$lista" | grep -cE 'cryptsetup$|cryptroot-ask') archivos; crypttab: $(lsinitrd -f etc/crypttab "/boot/initramfs-$k.img" 2>/dev/null | grep -v '^#' | tr -s ' ' | tr '\n' ' ')"
-	dato "initramfs $k video: $(echo "$lista" | grep -oE '(bochs|virtio-gpu|virtio_gpu|simpledrm|hyperv_drm)[^ ]*\.ko[^ ]*' | sort -u | tr '\n' ' ')"
 done
 
 # --- 10. Solo en la CI: el agente de las pruebas en QEMU ---------------------
