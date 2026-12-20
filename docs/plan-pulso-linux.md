@@ -10,7 +10,7 @@ estado real de Void Linux y contra el código de Lázaro Linux.
   `alpine-desktop-setup` (PR #57), `lazaro-nubes`. El repositorio
   `pulso-linux` estaba vacío el 17-12-2026; la fase 0 empezó el
   19-12-2026 (PR 1).
-- **Estado:** fase 0 en curso. Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
+- **Estado:** fase 0 en curso (falta F0-14, la GT 740 real). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
 
 ---
 
@@ -77,7 +77,7 @@ estaban.
 | 19 | "Retener kernel en uso + 1 anterior mediante `vkpurge`" | **[error]** `vkpurge` **no sirve para eso**. Solo borra versiones cuyos archivos ya no pertenecen a ningún paquete (las que xbps deja en `/boot` al actualizar dentro de una serie), y `vkpurge rm all` borra **todas** salvo la que está corriendo. Las series enteras (`linux6.12` cuando el meta `linux` ya pasó a `linux6.18`) siguen instaladas como paquetes y hay que quitarlas con `xbps-remove`. `pulso-cleaner` necesita su propia lógica: elegir qué versiones quedan y pasarlas una por una a `vkpurge rm VERSION`, y quitar series viejas con `xbps-remove`. | Leído en el script `vkpurge` de `base-files`. |
 | 20 | Limpieza "en una tarea periódica", `fstrim` semanal | **[falta]** **Void no trae cron.** Usar `snooze` (sin dependencias) como servicio runit por tarea, **con archivo de marca de tiempo** (`snooze -t /var/cache/snooze/<tarea>`) para que una tarea atrasada corra al volver a encender el equipo (rev. 3). | Los equipos de escritorio pasan apagados justo a la hora programada. |
 | 21 | Servicios: `cupsd`, `avahi`, `bluetoothd`, `smbd`, `wsdd` desactivados | **[mejora]** En Void ya están desactivados de fábrica (un servicio solo corre si se enlaza en `/var/service`). Pero **`bluetoothd` debe activarse si hay adaptador Bluetooth**: si no, un teclado o ratón Bluetooth no funciona ni para entrar a la sesión. | Cero consola: la persona no podría llegar a la herramienta gráfica. |
-| 22 | (no estaba) | **[falta]** Servicios base en `/var/service`: `dbus`, `elogind` en los 3 escritorios, `polkitd`, `NetworkManager`, `socklog-unix`, `nanoklogd`, `zramen`, `earlyoom`, `chronyd` y **un solo gestor de inicio de sesión (LightDM) en la fase 1**. **No** van: `udevd` (en Void arranca en la etapa 1, desde `/etc/runit/core-services/`, no hay `/etc/sv/udevd`) ni **`acpid`** (con `elogind` compite por la tapa y el botón de encendido) (rev. 3). Los servicios **propios** de Pulso que dependan de otro empiezan con `sv check dbus >/dev/null || exit 1`, como ya hacen los de Void (verificado en `NetworkManager/run`). | Sin `chronyd`, un reloj atrasado rompe HTTPS y xbps. Sin `elogind`, GNOME y Plasma no arrancan. |
+| 22 | (no estaba) | **[falta]** Servicios base en `/var/service`: `dbus`, `NetworkManager`, `socklog-unix`, `nanoklogd`, `zramen`, `earlyoom`, `chronyd` y **un solo gestor de inicio de sesión (LightDM) en la fase 1**. `elogind` (en los 3 escritorios) y `polkitd` **no** van como servicios de runit: los arranca D-Bus cuando alguien los pide (rev. 3.5: con los dos caminos, la copia de runit quedaba reintentando cada segundo). **No** van tampoco: `udevd` (en Void arranca en la etapa 1, desde `/etc/runit/core-services/`, no hay `/etc/sv/udevd`) ni **`acpid`** (con `elogind` compite por la tapa y el botón de encendido) (rev. 3). Los servicios **propios** de Pulso que dependan de otro empiezan con `sv check dbus >/dev/null || exit 1`, como ya hacen los de Void (verificado en `NetworkManager/run`). | Sin `chronyd`, un reloj atrasado rompe HTTPS y xbps. Sin `elogind`, GNOME y Plasma no arrancan. |
 
 ### 1.3 Instalador (sección 3)
 
@@ -218,7 +218,10 @@ nunca sobre la live:
    (el de Pulso como `00-pulso.conf`)
    y `/etc/resolv.conf` de la live (#56, #66).
 2. Quitar los restos de la live (#25b) y corregir los archivos de Void
-   que Calamares escribe al estilo systemd (#65).
+   que Calamares escribe al estilo systemd (#65). Además (rev. 3.5):
+   `rd.luks.uuid=` de cada línea de `/etc/crypttab` en
+   `GRUB_CMDLINE_LINUX`, y `/etc/fstab` ordenado por punto de montaje
+   (la etapa 1 de runit monta con `mount -a` en el orden del archivo).
 3. Instalar `pulso-base` (dracut, `sysctl`, `udev`, PipeWire, ganchos).
 4. `xbps-reconfigure -fa` **una sola vez**, aquí: deja el sistema
    copiado como uno recién instalado y genera el initramfs con la
@@ -594,3 +597,42 @@ Lo que cambia en el plan:
   repositorio binario de Void ya compiló esa revisión.
 - **Notas 1.1:** `bluetooth` no existe en Void sin `bluez`; `users.conf`
   no puede exigirlo.
+
+## 13. Revisión 3.5: resultados de la segunda parte de la fase 0 (20-12-2026)
+
+Detalle y evidencia en
+[fase-0/informe-segunda-parte.md](fase-0/informe-segunda-parte.md).
+Pasan F0-2, F0-3, F0-4, F0-5, F0-6, F0-7, F0-11, F0-12 y F0-16 (este,
+con un aviso). Lo que cambia en el plan:
+
+- **2.3, `--post-copia`, paso 2:** pone `rd.luks.uuid=` de cada línea
+  de `/etc/crypttab` en `GRUB_CMDLINE_LINUX`. dracut dentro del `chroot`
+  no lo mete en el initramfs y, sin systemd, el módulo `crypt` no pide la
+  clave sin él.
+- **2.3, `--post-copia`, paso 2:** ordena `/etc/fstab` por punto de
+  montaje. Calamares lo escribe en el orden del disco (`/boot/efi`,
+  `/boot`, `/`) y la etapa 1 de runit monta con `mount -a` en el orden
+  del archivo: con `/boot` aparte (LUKS), `/boot/efi` no existe todavía,
+  `mount -a` falla y el equipo queda en una consola de emergencia tapada
+  por Plymouth. systemd ordena los montajes por su cuenta; runit no.
+- **#22, servicios:** `elogind` y `polkitd` sin servicio de runit; los
+  arranca D-Bus cuando alguien los pide, como en Void por defecto. Con
+  los dos caminos, cuando LightDM los pide antes de que runit los
+  levante, D-Bus lanza una copia y la de runit queda reintentando cada
+  segundo para siempre.
+- **Sección 11 y notas 2.5, cierre de Plymouth:** al final de la etapa 1
+  de runit (`plymouth quit --retain-splash`), con un archivo en
+  `/etc/runit/core-services/`. Cerrarlo desde LightDM deja menos negro
+  (0,4 s contra 1 s) pero en BIOS con 6.12 asomó la consola de texto.
+- **Fase 1, tema `pulso`:** con el kernel 6.12, Plymouth 22.02 pinta su
+  fondo solo detrás de los dibujos. El tema tiene que repintar todo el
+  fondo; si no alcanza, Plymouth más nuevo en el repositorio de Pulso.
+  El tema de prueba con el isotipo (la vista previa aprobada) pesa
+  1,6 MB y usa unos 30 MiB más de memoria que uno sin cuadros: la fase 1
+  baja los cuadros de la luz.
+- **Notas 1.1, Calamares:** `localeGenPath: /etc/default/libc-locales`,
+  `guessLayout: false`, `entropy-files: []`, la secuencia termina en la
+  pantalla `finished` con `restartNowCommand` sin `systemctl`, y
+  `bluetooth` con `must_exist: false`.
+- **Fase 1, `pulso-calamares`:** parche para los botones en inglés de la
+  primera pantalla.

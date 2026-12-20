@@ -1,0 +1,8 @@
+# Prototipo del módulo pulsoextras de Pulso (notas 1.3): llama a
+# pulso-install --post-copia y convierte sus líneas PULSO-PROGRESO en el
+# avance y el texto de la barra de Calamares.
+---
+type: "job"
+name: "pulsoextras"
+interface: "python"
+script: "main.py"

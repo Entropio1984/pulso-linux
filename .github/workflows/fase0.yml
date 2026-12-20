@@ -8,6 +8,19 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    # A mano se puede correr solo la instalación, reusando la ISO y el
+    # pulso-calamares de una corrida anterior (sus artefactos duran 5 y
+    # 7 días): para arreglar una prueba de instalación sin compilar todo
+    # otra vez. Sin "reusar" corre todo, como en un PR.
+    inputs:
+      reusar:
+        description: "Número de una corrida anterior: corre solo la instalación con su ISO y su pulso-calamares"
+        type: string
+        default: ""
+      esquemas:
+        description: 'Esquemas que se instalan, en JSON (por ejemplo ["luks"])'
+        type: string
+        default: '["ext4", "luks"]'
 
 # Sin cancelación automática: cada commit corre completo, porque los
 # trabajos largos (ISO, xbps-src) dan resultados útiles aunque llegue un
@@ -15,10 +28,12 @@ on:
 
 permissions:
   contents: read
+  actions: read # bajar los artefactos de otra corrida (reusar)
 
 jobs:
   xbps:
-    name: xbps (F0-8 orden de repositorios, F0-13 noextract)
+    name: xbps y pruebas sueltas (F0-4, F0-7, F0-8, F0-12, F0-13)
+    if: ${{ !inputs.reusar }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -29,6 +44,14 @@ jobs:
             { bash pruebas/fase0/f0-8-orden-repos.sh; r1=$?;
               bash pruebas/fase0/f0-13-noextract.sh; r2=$?;
               exit $((r1 + r2)); }'
+      - name: resolv.conf, candado y esquemas de disco en Void
+        if: always()
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash dbus polkit shadow util-linux cryptsetup lvm2 btrfs-progs e2fsprogs dosfstools &&
+            { bash pruebas/fase0/f0-4-resolv.sh; r1=$?;
+              bash pruebas/fase0/f0-7-candado.sh; r2=$?;
+              bash pruebas/fase0/f0-12-esquemas.sh; r3=$?;
+              exit $((r1 + r2 + r3)); }'
       - name: Resumen
         if: always()
         run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
@@ -40,6 +63,7 @@ jobs:
 
   iso:
     name: ISO de prueba con void-mklive (F0-15 tamaño)
+    if: ${{ !inputs.reusar }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -120,6 +144,7 @@ jobs:
 
   nvidia470:
     name: nvidia470 de Pulso (F0-9, F0-10)
+    if: ${{ !inputs.reusar }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -154,6 +179,7 @@ jobs:
 
   calamares:
     name: Calamares con xbps-src (F0-2, primera parte)
+    if: ${{ !inputs.reusar }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -185,3 +211,101 @@ jobs:
           name: paquetes-calamares
           path: salida/void-packages/hostdir/binpkgs/
           retention-days: 7
+
+  instalacion:
+    name: Instalación con Calamares y arranques en QEMU (${{ matrix.esquema }})
+    needs: [iso, calamares]
+    # Con "reusar", iso y calamares no corren y los artefactos salen de
+    # aquella corrida.
+    if: ${{ !cancelled() && (inputs.reusar || (needs.iso.result == 'success' && needs.calamares.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        esquema: ${{ fromJSON(inputs.esquemas || '["ext4", "luks"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco
+        run: bash ci/liberar-disco.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso-fase0
+          path: salida/iso
+          run-id: ${{ inputs.reusar || github.run_id }}
+          github-token: ${{ inputs.reusar && github.token || '' }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes-calamares
+          path: salida/void-packages/hostdir/binpkgs
+          run-id: ${{ inputs.reusar || github.run_id }}
+          github-token: ${{ inputs.reusar && github.token || '' }}
+      - name: Instalar QEMU, OVMF y lo que mira las capturas
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 ovmf imagemagick python3-pil python3-numpy
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Instalar con Calamares (sin pantalla)
+        run: |
+          VOID_DOCKER_EXTRA="-v /run/udev:/run/udev:ro" ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash &&
+            bash pruebas/fase0/instalacion/instalar.sh ${{ matrix.esquema }}'
+      - name: Arrancar lo instalado (UEFI y BIOS, cuatro arranques cada uno)
+        # Solo si Calamares terminó bien (instalar.sh deja "arrancable").
+        if: always() && hashFiles('salida/instalacion/arrancable') != ''
+        run: |
+          # salida/ la creó el contenedor (root); QEMU corre como el usuario del runner.
+          sudo chown -R "$(id -u):$(id -g)" salida
+          python3 pruebas/fase0/instalacion/qemu-instalado.py --disco salida/instalacion/disco.img \
+            --esquema ${{ matrix.esquema }} --salida salida/pruebas/arranque-${{ matrix.esquema }} \
+            --maquina salida/instalacion/maquina.txt
+      - name: Capturas en el registro
+        if: always()
+        run: |
+          # Los artefactos no siempre se pueden bajar: las capturas van
+          # también al registro, en JPEG y base64.
+          for img in salida/pruebas/arranque-${{ matrix.esquema }}/*.png salida/pruebas/arranque-${{ matrix.esquema }}/*.jpg; do
+            [ -f "$img" ] || continue
+            echo "=== captura ${{ matrix.esquema }}-$(basename "${img%.*}").jpg ==="
+            convert "$img" -resize '960x>' -quality 70 jpg:- | base64 -w 200
+            echo "=== fin de la captura ==="
+          done
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-instalacion-${{ matrix.esquema }}
+          path: |
+            salida/pruebas/
+            salida/instalacion/*.log
+            salida/instalacion/*.txt
+            salida/instalacion/*.jpg
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('salida/instalacion/maquina.txt') != ''
+        with:
+          name: maquina-${{ matrix.esquema }}
+          path: salida/instalacion/maquina.txt
+
+  maquinas:
+    name: machine-id de dos instalaciones (F0-3)
+    needs: instalacion
+    # Con "reusar" puede haber una sola instalación: no hay qué comparar.
+    if: ${{ always() && !inputs.reusar }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: maquina-*
+          path: salida/maquinas
+      - name: Comparar
+        run: bash pruebas/fase0/f0-3-maquinas.sh salida/maquinas
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"

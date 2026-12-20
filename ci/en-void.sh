@@ -5,6 +5,8 @@
 # después sin depender de Node dentro del contenedor.
 #
 # Uso: ci/en-void.sh comando [argumento ...]
+# VOID_DOCKER_EXTRA (opcional): más opciones para docker run, separadas
+# por espacios (la prueba de instalación monta /run/udev del anfitrión).
 set -euo pipefail
 
 RAIZ=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,8 +21,10 @@ if ! docker image inspect "$VOID_IMAGEN" >/dev/null 2>&1; then
 	done
 fi
 
+read -r -a extra <<< "${VOID_DOCKER_EXTRA:-}"
 exec docker run --rm --privileged \
 	-v /dev:/dev \
 	-v "$RAIZ:/w" -w /w \
 	-e CI=true \
+	"${extra[@]}" \
 	"$VOID_IMAGEN" "$@"

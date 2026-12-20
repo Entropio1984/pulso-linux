@@ -7,6 +7,10 @@
 #   live (Lázaro instala con apk y no lo usa).
 # - Se saltan los módulos de OpenRC y localecfg, que escribe
 #   /etc/locale.gen y Void no lo usa (docs/notas-fase-0.md, 1.1).
+# - Con pybind11, el texto de la barra sigue a pretty_status_message() de
+#   los módulos de Python, como con Boost.Python (files/estado-pybind11.py;
+#   fase 0, F0-5). Sin eso, pulsoextras no puede decir qué está haciendo
+#   durante una compilación DKMS larga.
 # El nombre lleva el prefijo pulso- para no chocar si Void empaqueta un
 # día "calamares".
 #
@@ -14,7 +18,7 @@
 # verificó (CALAMARES_SHA512 en config.env).
 pkgname=pulso-calamares
 version=3.4.3
-revision=1
+revision=2
 build_style=cmake
 configure_args="-DWITH_QT6=ON -DWITH_PYTHON=ON -DWITH_PYBIND11=ON
  -DBUILD_TESTING=OFF -DBUILD_SCHEMA_TESTING=OFF -DBUILD_CRASH_REPORTING=OFF
@@ -36,6 +40,10 @@ license="GPL-3.0-or-later"
 homepage="https://calamares.codeberg.page/"
 distfiles="https://codeberg.org/Calamares/calamares/releases/download/v${version}/calamares-${version}.tar.gz"
 checksum=144cbbf6bdcebfb21685950db4f0777218519df095f62f4aa392f28348110d18
+
+post_patch() {
+	python3 "${FILESDIR}/estado-pybind11.py" src/libcalamares/pybind11/PythonJob.cpp
+}
 
 pulso-calamares-devel_package() {
 	short_desc+=" - development files"

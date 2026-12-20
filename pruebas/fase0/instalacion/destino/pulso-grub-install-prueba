@@ -1,0 +1,8 @@
+#!/bin/sh
+# Solo en la CI de la fase 0: grub-install sin tocar las variables EFI
+# del equipo donde corre el contenedor (Calamares lo llama así, ver
+# calamares/modules/bootloader.conf). En un equipo real no se usa.
+case " $* " in
+*" --target=x86_64-efi "* | *" --target=i386-efi "*) exec grub-install --no-nvram "$@" ;;
+esac
+exec grub-install "$@"

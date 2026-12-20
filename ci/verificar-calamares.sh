@@ -39,3 +39,21 @@ if [ "$actual" != "$sha256" ]; then
 	echo "::warning title=Calamares::La plantilla tiene checksum=$actual; la correcta (verificada por sha512) es $sha256"
 	sed -i "s/^checksum=.*/checksum=$sha256/" "$plantilla"
 fi
+
+# F0-5: con pybind11, ¿Calamares actualiza el texto de la barra cuando un
+# módulo de Python informa avance? (en la rama de GitHub dice "TODO:
+# update prettyname"; la plantilla lo corrige en post_patch si hace falta).
+echo "::group::Calamares $v, pybind11: Job::emitProgress"
+tar -xzOf "$destino/$archivo" "calamares-$v/src/libcalamares/pybind11/PythonJob.cpp" 2>/dev/null \
+	| grep -n -A8 '^Job::emitProgress' || echo "(no está src/libcalamares/pybind11/PythonJob.cpp)"
+echo "::endgroup::"
+
+# F0-12: qué limita partition.conf en el particionado manual.
+echo "::group::Calamares $v, particionado: opciones de partition.conf y lista de sistemas de archivos del manual"
+tar -xzOf "$destino/$archivo" "calamares-$v/src/modules/partition/Config.cpp" 2>/dev/null \
+	| grep -n -E 'availableFileSystemTypes|allowManualPartitioning|"lvm"|"enable"' || echo "(no está partition/Config.cpp)"
+tar -xzOf "$destino/$archivo" "calamares-$v/src/modules/partition/gui/CreatePartitionDialog.cpp" 2>/dev/null \
+	| grep -n -B2 -A4 'FileSystemFactory::map()' || echo "(no está CreatePartitionDialog.cpp)"
+tar -xzOf "$destino/$archivo" "calamares-$v/src/modules/partition/gui/PartitionPage.cpp" 2>/dev/null \
+	| grep -n 'isLVMEnabled' || true
+echo "::endgroup::"

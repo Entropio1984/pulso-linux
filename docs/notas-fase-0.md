@@ -47,6 +47,17 @@ Cambios respecto a la nota original:
   todos menos `bluetooth`, que lo crea el paquete `bluez`. En
   `users.conf`, `bluetooth` va con `must_exist: false` o se agrega
   después de instalar `bluez`.
+- **Resultado de la segunda parte**
+  ([informe](fase-0/informe-segunda-parte.md)): la secuencia funciona
+  como está, con estos ajustes: `localeGenPath: /etc/default/libc-locales`
+  en `locale`; `guessLayout: false` en `keyboard` (si no, `es_CO` elige el
+  teclado de España); `entropy-files: []` en `machineid` (Void usa
+  `seedrng`); `locale`, `keyboard` y `users` en `show`; la secuencia
+  termina en la pantalla `finished` (si no, `quit-at-end` no cierra
+  Calamares), con `restartNowCommand` sin `systemctl`. `bluetooth` con
+  `must_exist: false` funciona: Calamares lo crea. El módulo `fstab`
+  escribe en el orden del disco: `--post-copia` lo ordena por punto de
+  montaje para el `mount -a` de runit.
 
 Se mantienen las dos precisiones de la nota original:
 
@@ -215,6 +226,15 @@ porque Void no lo resuelve:
   de contraseña agregado; el dibujo definitivo es de la fase 1.
 - Si la 22.02.122 falla en algo de esto, se evalúa empaquetar una
   versión más nueva en el repositorio de Pulso.
+
+**Resultado** ([informe](fase-0/informe-segunda-parte.md)): el tema carga
+desde el initramfs con los dos kernels; la clave con ñ y @ entra con
+`la-latin1` (dracut lo toma de `KEYMAP` en `/etc/rc.conf`). **Cierre
+elegido: al final de la etapa 1 de runit**, en 8 de 8 arranques sin la
+consola a la vista y con ~1 s de negro antes de LightDM. Desde LightDM
+deja ~0,4 s de negro, pero en BIOS con 6.12 asomó `login:`. Con 6.12,
+Plymouth 22.02 pinta su fondo solo detrás de los dibujos: lo resuelve el
+tema de la fase 1 o un Plymouth más nuevo.
 
 ---
 
