@@ -31,16 +31,17 @@ trabajo `instalacion` de `.github/workflows/fase0.yml`.
    son las partes que también prueban F0-4 y F0-12 por separado.
 4. **`qemu-instalado.py`** (en el runner) arranca el disco: primero UEFI,
    después BIOS. En cada firmware, el agente del sistema instalado
-   (`destino/agente.sh`) hace tres arranques: kernel principal, kernel de
-   respaldo una sola vez (`grub-reboot`) y vuelta al principal. Con LUKS,
+   (`destino/agente.sh`) hace cuatro arranques: kernel principal, kernel
+   de respaldo una sola vez (`grub-reboot`), vuelta al principal y otra
+   vez el respaldo. Con LUKS,
    el programa escribe la clave por el teclado (lleva ñ y @, con las
    posiciones del teclado latinoamericano) cuando ve el campo del tema de
    Plymouth. También saca capturas seguidas de Plymouth a LightDM, para
    ver si se asoma la consola de texto. Plymouth se cierra de dos formas
    (notas 2.5): en los arranques 1 y 2 al final de la etapa 1 de runit,
-   en el 3 lo cierra LightDM. Así 1 contra 2 compara los kernels con el
-   mismo cierre, y 1 contra 3 los cierres con el mismo kernel. Al final
-   gana el cierre que deja ver LightDM sin la consola en BIOS y en UEFI.
+   en el 3 y el 4 lo cierra LightDM; así cada forma se ve con los dos
+   kernels. Pasa si alguna forma deja ver LightDM sin la consola en BIOS
+   y en UEFI; cuál conviene se decide en el informe, con varias corridas.
 
 ## Qué no es como en una instalación de verdad
 

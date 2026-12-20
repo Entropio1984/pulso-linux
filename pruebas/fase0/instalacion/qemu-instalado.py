@@ -3,10 +3,10 @@
 
 Arranca el disco que dejó instalar.sh, primero con UEFI y después con
 BIOS. En cada firmware, el agente del sistema instalado
-(destino/agente.sh) lleva tres arranques: kernel principal, kernel de
-respaldo una sola vez (grub-reboot) y vuelta al principal. Escribe en la
-consola serie lo que ve (líneas "PULSO-PRUEBA ...") y este programa lo
-junta en resultado.txt.
+(destino/agente.sh) lleva cuatro arranques: kernel principal, kernel de
+respaldo una sola vez (grub-reboot), vuelta al principal y otra vez el
+respaldo. Escribe en la consola serie lo que ve (líneas "PULSO-PRUEBA
+...") y este programa lo junta en resultado.txt.
 
 Además, desde afuera:
 - Con LUKS, espera el campo de la clave que dibuja el tema de Plymouth,
@@ -246,17 +246,18 @@ class Prueba:
                           f"{len(sucios)}{' (' + ', '.join(sucios) + ')' if sucios else ''}, "
                           f"~{negro:.1f} s de negro en promedio")
             if not sucios and fws == ["bios", "uefi"]:
-                limpias.append((negro, forma))
+                limpias.append(f"{forma} (~{negro:.1f} s de negro en el medio)")
         self.anotar("DATO", "F0-16: comparación de los cierres de Plymouth: " + "; ".join(partes))
+        # Cuál gana se decide en el informe, juntando corridas: una sola
+        # corrida tiene pocos arranques de cada forma.
         if limpias:
-            negro, forma = min(limpias)
             self.anotar("PASA", f"F0-16: Plymouth se cierra y LightDM aparece sin la consola de texto, "
-                                f"en BIOS y en UEFI; gana el cierre {forma} (~{negro:.1f} s de negro en el medio)")
+                                f"en BIOS y en UEFI, con el cierre {' y con el cierre '.join(limpias)}")
         else:
             self.anotar("NO PASA", "F0-16: ninguna forma de cerrar Plymouth dejó ver LightDM sin la consola "
                                    "de texto en BIOS y en UEFI")
 
-    # --- Un firmware: tres arranques que lleva el agente ------------------------
+    # --- Un firmware: cuatro arranques que lleva el agente ----------------------
     def firmware(self, fw):
         tmp = os.path.abspath(os.path.join(self.salida, "tmp-" + fw))
         os.makedirs(tmp, exist_ok=True)
@@ -321,8 +322,8 @@ class Prueba:
         b = self.actual
         apagado = self.apagado
         b.cerrar()
-        if vistos[:3] == [1, 2, 3] and apagado:
-            self.anotar("PASA", f"[{fw}] los tres arranques del agente se completaron y apagó solo")
+        if vistos[:4] == [1, 2, 3, 4] and apagado:
+            self.anotar("PASA", f"[{fw}] los cuatro arranques del agente se completaron y apagó solo")
         else:
             self.anotar("NO PASA", f"[{fw}] arranques vistos: {vistos}; apagado: {'sí' if apagado else 'no'}")
 
@@ -379,8 +380,15 @@ class Prueba:
                 time.sleep(0.2)
             if "RESET" in qmp.eventos:
                 qmp.eventos.clear()
-                b.cerrar()
-                b = Arranque(self, fw, b.n + 1)
+                if b.inicio is None and time.time() - b.t0 < 5:
+                    # Otro RESET del mismo reinicio (en BIOS llegaron dos
+                    # con 60 ms de diferencia, corrida 50607633451): el
+                    # arranque empieza de nuevo, sin juzgar el anterior.
+                    print(f"--- [{fw}] otro RESET del mismo reinicio", flush=True)
+                    b = Arranque(self, fw, b.n)
+                else:
+                    b.cerrar()
+                    b = Arranque(self, fw, b.n + 1)
                 self.actual = b
                 reinicio = None
             if reinicio and time.time() - reinicio > 180:

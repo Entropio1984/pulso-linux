@@ -10,12 +10,14 @@
 #     (grub-reboot) y reinicia.
 #  2. kernel de respaldo, una sola vez: GRUB tiene que haber borrado
 #     next_entry. Reinicia.
-#  3. de nuevo el principal (vuelta atrás) y apaga.
+#  3. de nuevo el principal (vuelta atrás). Deja otra vez la prueba
+#     única del respaldo y reinicia.
+#  4. kernel de respaldo y apaga.
 #
 # Plymouth se cierra de una forma distinta según el arranque (notas
-# 2.5): 1 y 2 al final de la etapa 1 de runit; 3 lo deja para LightDM.
-# Así cada comparación cambia una sola cosa: 1 contra 2, el kernel (con
-# el mismo cierre); 1 contra 3, el cierre (con el mismo kernel).
+# 2.5): 1 y 2 al final de la etapa 1 de runit; 3 y 4 lo dejan para
+# LightDM. Así se ven las dos formas con los dos kernels, y cada
+# comparación cambia una sola cosa.
 S=/dev/ttyS0
 E=/var/lib/pulso-prueba
 # shellcheck source=grub.sh
@@ -148,6 +150,22 @@ case $n in
 		pasa "vuelta atrás: sin tocar nada, volvió al kernel principal ($principal)"
 	else
 		falla "después de la prueba única arrancó $kernel y no el principal ($principal)"
+	fi
+	echo lightdm > "$E/plymouth-salida"
+	if grub-reboot "$e_respaldo"; then
+		dato "grub-reboot $e_respaldo (otra vez, para el cierre de LightDM con el kernel de respaldo)"
+	else
+		falla "grub-reboot falló"
+	fi
+	decir "REINICIO"
+	sync
+	reboot
+	;;
+4)
+	if [ "$kernel" = "$respaldo" ]; then
+		pasa "grub-reboot: arrancó otra vez el kernel de respaldo ($respaldo)"
+	else
+		falla "grub-reboot pidió el respaldo ($respaldo) y arrancó $kernel"
 	fi
 	# El otro firmware empieza otra vez con el cierre de la etapa 1.
 	echo etapa1 > "$E/plymouth-salida"
