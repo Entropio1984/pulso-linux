@@ -475,6 +475,16 @@ if mountpoint -q "$D"; then
 	grep -q '^saved_entry=gnulinux' "$D/boot/grub/grubenv" 2>/dev/null &&
 		pasa "F0-11: grubenv tiene saved_entry ($(sed -n 's/^saved_entry=//p' "$D/boot/grub/grubenv"))" ||
 		falla "F0-11: grubenv sin saved_entry"
+	# F0-11: sin rd.luks.uuid en la línea del kernel, dracut no pide la
+	# clave (la --post-copia lo pone en GRUB_CMDLINE_LINUX).
+	if [ "$ESQUEMA" = luks ]; then
+		uuid_luks=$(cryptsetup luksUUID "$RAIZ_DEV" 2>/dev/null)
+		if [ -n "$uuid_luks" ] && grep -qE "linux.*rd\.luks\.uuid=(luks-)?$uuid_luks" "$D/boot/grub/grub.cfg"; then
+			pasa "F0-11: las entradas de GRUB llevan rd.luks.uuid=$uuid_luks (dracut pide la clave de la raíz)"
+		else
+			falla "F0-11: las entradas de GRUB no llevan rd.luks.uuid de la raíz cifrada (${uuid_luks:-sin UUID}): dracut no pediría la clave"
+		fi
+	fi
 	dato "menú de GRUB: $(grep -oE "menuentry '[^']*'" "$D/boot/grub/grub.cfg" | head -n 6 | tr '\n' ' ')"
 	dato "cmdline de GRUB: $(grep -m1 -oE 'linux\s+/[^ ]*vmlinuz[^ ]* .*' "$D/boot/grub/grub.cfg" | cut -c1-200)"
 	dato "zona horaria del destino: $(readlink "$D/etc/localtime" 2>/dev/null || echo 'sin /etc/localtime')"

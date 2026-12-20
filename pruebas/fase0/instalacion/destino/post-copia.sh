@@ -197,6 +197,17 @@ grub_def GRUB_DISABLE_OS_PROBER true
 # le dice a Plymouth que no la use: la clave de LUKS tiene que entrar por
 # el teclado, con el mapa del initramfs.
 grub_def GRUB_CMDLINE_LINUX_DEFAULT '"loglevel=4 quiet splash console=ttyS0,115200 console=tty0 plymouth.ignore-serial-consoles"'
+# Raíz cifrada: el módulo crypt de dracut (sin systemd) solo pide la clave
+# de los dispositivos que nombra rd.luks.uuid (o con rd.auto=1). dracut
+# los agrega solo con hostonly_cmdline, que dentro de un chroot queda
+# apagado: el initramfs que se hace acá no pedía la clave y la raíz no
+# aparecía (corrida 50607633451). Va en GRUB_CMDLINE_LINUX, como lo hace
+# el módulo grubcfg de Calamares.
+luks=$(awk '!/^[[:space:]]*#/ && NF >= 2 {print $2}' /etc/crypttab 2>/dev/null | sed -n 's/^UUID=//p')
+if [ -n "$luks" ]; then
+	grub_def GRUB_CMDLINE_LINUX "\"$(for u in $luks; do printf 'rd.luks.uuid=%s ' "$u"; done | sed 's/ $//')\""
+	dato "raíz cifrada: $(grep '^GRUB_CMDLINE_LINUX=' /etc/default/grub)"
+fi
 grep -E '^GRUB_' /etc/default/grub
 
 # --- 6. Controlador con DKMS (un módulo de prueba) -----------------------------
@@ -277,7 +288,7 @@ analizar_initramfs() { # KERNEL
 	dato "initramfs $1: $(stat -c %s "/boot/initramfs-$1.img") bytes"
 	dato "initramfs $1 tema: $(echo "$lista" | grep -c 'plymouth/themes/pulso-prueba/') archivos de pulso-prueba; script.so: $(echo "$lista" | grep -c 'plymouth/script.so')"
 	dato "initramfs $1 teclado: $(echo "$lista" | grep -oE 'keymaps/[^ ]+\.map(\.gz)?' | head -n 3 | tr '\n' ' ') | vconsole.conf: $(lsinitrd -f etc/vconsole.conf "/boot/initramfs-$1.img" 2>/dev/null | tr '\n' ' ')"
-	dato "initramfs $1 cifrado: $(echo "$lista" | grep -cE 'cryptsetup$|cryptroot-ask') archivos; crypttab: $(lsinitrd -f etc/crypttab "/boot/initramfs-$1.img" 2>/dev/null | grep -v '^#' | tr -s ' ' | tr '\n' ' ')"
+	dato "initramfs $1 cifrado: $(echo "$lista" | grep -cE 'cryptsetup$|cryptroot-ask') archivos; crypttab: $(lsinitrd -f etc/crypttab "/boot/initramfs-$1.img" 2>/dev/null | grep -v '^#' | tr -s ' ' | tr '\n' ' ')| cmdline.d: $(echo "$lista" | grep -oE 'etc/cmdline.d/[^ ]+' | tr '\n' ' ')"
 	dato "initramfs $1 video: $(echo "$lista" | grep -oE '(bochs|virtio-gpu|virtio_gpu|simpledrm|hyperv_drm)[^ ]*\.ko[^ ]*' | sort -u | tr '\n' ' ')"
 }
 avance=84
