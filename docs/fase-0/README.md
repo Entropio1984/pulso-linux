@@ -3,7 +3,8 @@
 Objetivo y lista completa: [plan](../plan-pulso-linux.md), sección 3, y
 [notas de la fase 0](../notas-fase-0.md), sección 4. Esta página dice qué
 prueba cada pieza del repositorio y cómo correrla. Los resultados están
-en el [informe](informe.md).
+en el [informe de la primera parte](informe.md) y en el [de la
+segunda](informe-segunda-parte.md).
 
 ## Qué corre en la CI (`.github/workflows/fase0.yml`)
 
@@ -15,6 +16,9 @@ en el [informe](informe.md).
 | F0-9 | `nvidia470` | `ci/xbps-src.sh nvidia470`, `pruebas/fase0/f0-9-nvidia470.sh` | El `nvidia470` de Pulso (parches de Lázaro, `revision=100`) se elige en una instalación nueva y reemplaza al de Void, con `-libs-32bit`. DKMS para cada kernel de `NVIDIA470_KERNELS`. |
 | F0-10 | `nvidia470` | `pruebas/fase0/xorg-abi.sh` | El Xorg de Void carga `nvidia_drv.so` de la 470 y de la 580 sin error de ABI. |
 | F0-13 | `xbps` | `pruebas/fase0/f0-13-noextract.sh` | `noextract` con excepciones de idioma, qué ven `xbps-query` y `xbps-pkgdb`, y que el orden de los archivos importa. |
+| F0-2, 2.ª parte; F0-5; F0-6; F0-11; F0-16 | `instalacion` (ext4 y LUKS) | `pruebas/fase0/instalacion/instalar.sh`, `qemu-instalado.py` | Calamares instala desde la raíz de la ISO en un disco de 16 GiB, con una persona simulada que aprieta los botones y la `--post-copia` de prueba; la prueba revisa el disco desde afuera y lo arranca en QEMU con UEFI y BIOS, cuatro veces cada uno (dos kernels, `grub-reboot`, dos cierres de Plymouth, la clave de LUKS escrita en el campo del tema). Detalle en su [LEEME](../../pruebas/fase0/instalacion/LEEME.md). |
+| F0-3 | `maquinas` | `pruebas/fase0/f0-3-maquinas.sh` | Las dos instalaciones tienen `machine-id` distintos y válidos. |
+| F0-4, F0-7, F0-12 | `xbps` | `f0-4-resolv.sh`, `f0-7-candado.sh`, `f0-12-esquemas.sh` | `resolv.conf` vuelve igual en todos los finales; el candado no cruza `pkexec` ni traba a un hijo; la `--post-copia` reconoce los esquemas de disco y rechaza los que Pulso no instala. |
 | F0-15 | `iso` | `iso/construir.sh`, `iso/medir.py` | Tamaño de la ISO candidata a Ligera (XFCE + LXQt) contra 2 GiB, cuánto agrega cada grupo de paquetes, zstd contra xz. |
 
 La ISO de prueba también responde dos preguntas de las notas: si la
@@ -25,11 +29,14 @@ Void (1.1). Quedan en el artefacto `informe-iso`.
 
 | Prueba | Qué hace falta |
 |---|---|
-| F0-2, 2.ª parte; F0-3; F0-4; F0-5; F0-6 | Instalar desde la ISO en QEMU: Calamares con `unpackfs` y un `--post-copia` de prueba. Va en el siguiente PR, con la consola serie que ya usa F0-1. |
-| F0-7 | Probar en la live que `pkexec` no deja pasar descriptores. |
-| F0-11, F0-12 | `grub-reboot` y vuelta atrás en ext4 y ext4 + LUKS; particionado manual de Calamares. Necesitan la instalación en QEMU. |
 | F0-14 | GT 740 real: la prueba la hace Julián con la ISO de prueba y el `nvidia470` de Pulso. |
-| F0-16 | Plymouth (rev. 3.3 del plan): tema cargado desde el initramfs, pedido de contraseña de LUKS y cierre antes de LightDM. Necesita la instalación en QEMU con LUKS. |
+
+## Repetir solo la instalación
+
+Para no compilar todo otra vez, el flujo se puede lanzar a mano
+(`workflow_dispatch`) con `reusar` = el número de una corrida que dejó la
+ISO y `pulso-calamares` como artefactos, y `esquemas` = `["luks"]` o
+`["ext4"]`. Corre solo el trabajo `instalacion` con el código de la rama.
 
 ## Correr una prueba a mano
 

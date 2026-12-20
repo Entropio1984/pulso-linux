@@ -1,8 +1,5 @@
 # Informe de la fase 0, segunda parte: pasa / no pasa
 
-> **Borrador.** Faltan los resultados de los arranques con LUKS (marcados
-> `TODO-LUKS`): después de la clave el arranque todavía se traba.
-
 - **Fecha:** 20-12-2026.
 - **Evidencia:** corrida
   [50611517974](https://github.com/Entropio1984/pulso-linux/actions/runs/50611517974)
@@ -10,7 +7,14 @@
   `xbps` y `machine-id` de dos instalaciones. Para comparar los cierres de
   Plymouth también cuenta la corrida
   [50609986277](https://github.com/Entropio1984/pulso-linux/actions/runs/50609986277)
-  (commit `52802ae`), con la misma prueba de arranques. Cada trabajo deja
+  (commit `52802ae`), con la misma prueba de arranques. LUKS, después de
+  sus arreglos: corridas
+  [50619505226](https://github.com/Entropio1984/pulso-linux/actions/runs/50619505226)
+  (commit `b8121a1`, `/etc/fstab` ordenado) y
+  [50622109519](https://github.com/Entropio1984/pulso-linux/actions/runs/50622109519)
+  (commit `db5015a`, tema con el isotipo y `elogind`/`polkitd` sin
+  servicio de runit), lanzadas a mano solo con la instalación (README,
+  "Repetir solo la instalación"). Cada trabajo deja
   su resumen en la pestaña *Summary*; las capturas van también en el
   registro.
 - **Alcance:** instalar con Calamares desde la raíz de la ISO de prueba
@@ -24,7 +28,7 @@
 
 | # | Prueba | Resultado | En una línea |
 |---|---|---|---|
-| F0-2 | Calamares con la secuencia 1.1 | ✅ pasa | Instala de punta a punta en unos 4 min sin `localecfg` y con `machineid` sin systemd, y se cierra solo; hicieron falta seis ajustes de configuración (sección 1) |
+| F0-2 | Calamares con la secuencia 1.1 | ✅ pasa | Instala de punta a punta en 4 a 4,5 min sin `localecfg` y con `machineid` sin systemd, y se cierra solo; hicieron falta seis ajustes de configuración (sección 1) y ordenar `/etc/fstab` para runit (sección 2) |
 | F0-3 | `machine-id` | ✅ pasa | Dos instalaciones dan identificadores distintos, de 32 caracteres hexadecimales, y el sistema arrancado conserva el suyo |
 | F0-4 | `resolv.conf` | ✅ pasa | Queda igual tras éxito, error, cancelación y `SIGKILL`, sea enlace, archivo o no exista; con `SIGKILL` lo devuelve el intento siguiente |
 | F0-5 | Progreso | ✅ pasa | 100 avisos en 182 s, nunca más de 3 s sin aviso, 17 textos distintos, con la compilación DKMS incluida |
@@ -80,7 +84,7 @@ compila el módulo de prueba (44 s por kernel).
 Tiempos de la instalación con ext4: 4 min 11 s de Calamares, de los que
 la `--post-copia` se lleva unos 3 min (44 s de `xbps-reconfigure -fa`,
 88 s de DKMS para los dos kernels, 6 s de initramfs por kernel). Con
-LUKS: TODO-LUKS.
+LUKS, 4 min 35 s: lo mismo más formatear y abrir la partición cifrada.
 
 ## 2. LUKS: lo que no se ve sin arrancar (F0-11, F0-16)
 
@@ -102,9 +106,25 @@ prueba lo comprueba desde afuera en `grub.cfg`. Un initramfs rehecho
 después en el sistema instalado (`xbps-reconfigure`) ya lleva el UUID
 adentro, pero la línea de GRUB no estorba.
 
+**`/etc/fstab` en el orden del disco: runit no arranca.** Con
+`rd.luks.uuid`, la clave entraba y el initramfs montaba la raíz, pero el
+equipo se quedaba en Plymouth para siempre. Las marcas que la prueba deja
+en la consola serie mostraron la etapa 1 de runit esperando en
+`/bin/sh -l`: la consola de emergencia, tapada por Plymouth. El módulo
+`fstab` de Calamares escribe las particiones en el orden del disco
+(`/boot/efi`, `/boot`, `/`), y `03-filesystems.sh` de Void monta con
+`mount -a`, que sigue el orden del archivo: con `/boot` aparte,
+`/boot/efi` todavía no existe, `mount -a` falla y runit llama a
+`emergency_shell`. Con systemd no pasa, porque ordena los montajes por su
+cuenta; con ext4 solo tampoco, porque `/boot/efi` está en la raíz. La
+`--post-copia` ordena `/etc/fstab` por punto de montaje (como hace el
+módulo `mount` de Calamares al montar), y la prueba revisa desde afuera
+que cada carpeta vaya después de la que la contiene.
+
 **La clave con el teclado latinoamericano.** La clave de la prueba es
 `pulso-ñ@2026`, escrita con las posiciones de las teclas del teclado
-latinoamericano. TODO-LUKS. dracut mete `la-latin1` en el initramfs
+latinoamericano. Abrió el disco desde el campo de Plymouth, que mostró un
+punto por tecla en los 8 arranques. dracut mete `la-latin1` en el initramfs
 leyendo `KEYMAP` de `/etc/rc.conf` (la configuración de dracut de Void
 trae `i18n_vars`); no hace falta `vconsole.conf`.
 
@@ -114,10 +134,23 @@ esperando a udev, porque `/run/udev` es el del runner. La prueba usa
 
 ## 3. Plymouth (F0-16)
 
-**Carga y pedido de la clave.** dracut mete el tema (7 archivos) y
-`script.so` en el initramfs de los dos kernels, que pesa unos 22 MiB con
-los controladores de video de QEMU. Plymouth aparece unos 4,5 s después
-del encendido, contando el firmware y GRUB. Con LUKS, TODO-LUKS.
+**Carga y pedido de la clave.** dracut mete el tema y `script.so` en el
+initramfs de los dos kernels. Plymouth aparece unos 4,5 s después del
+encendido con UEFI y unos 5,5 s con BIOS, contando el firmware y GRUB.
+Con LUKS, el campo aparece enseguida, la clave entra y LightDM llega a
+los 14 a 16 s del encendido, con el tiempo de escribir la clave.
+
+**El tema de prueba ya es Pulso.** La última corrida usa la vista previa
+aprobada, llevada a capas que dibuja `generar.py` desde
+`marca/isotipo.png`: el isotipo fijo, la luz que corre por la línea (31
+cuadros), el destello con el aura de los colores del logo y la onda, y el
+campo de la clave (captura de arriba). Contra la vista previa, la luz
+que corre da igual píxel a píxel (diferencia media 0,02 sobre 255); el
+destello y la onda, casi igual. Pesa 1,6 MB, el initramfs pasa de
+28,3 MB a 29,0 MB, y `plymouthd` usa unos 28 MiB en el initramfs. Con
+Plymouth 24 y el renderizador X11 a 1920x1080, son unos 32 MiB más que
+el tema con solo la línea, casi todo por los cuadros de la luz: en la
+fase 1 hay que bajarlo (menos cuadros, más chicos, o la luz en partes).
 
 **Cierre.** Se probaron las dos formas de las notas (2.5), cada una con
 los dos kernels y los dos firmwares, y se miró cuadro por cuadro qué hay
@@ -125,12 +158,14 @@ en pantalla entre el último cuadro de Plymouth y LightDM:
 
 | Cierre | Arranques | Con la consola de texto a la vista | Negro entre Plymouth y LightDM |
 |---|---:|---:|---:|
-| Al final de la etapa 1 de runit (`plymouth quit --retain-splash`) | TODO-LUKS | 0 | ~1,2 a 1,4 s |
-| Lo cierra LightDM | TODO-LUKS | TODO-LUKS | ~0,6 a 0,7 s |
+| Al final de la etapa 1 de runit (`plymouth quit --retain-splash`) | 16 | 0 | ~0,7 a 1,4 s |
+| Lo cierra LightDM | 16 | 3 | ~0,3 a 1,4 s |
 
-Con el cierre de LightDM, en BIOS y con el kernel 6.12 se ve
-`pulso-prueba login:` (la consola de `agetty`) unos 0,3 s antes de
-LightDM, en las dos corridas. Al final de la etapa 1, `agetty` todavía no
+(Cuatro corridas: ext4 en 50609986277 y 50611517974, LUKS en 50619505226
+y 50622109519; cuatro arranques de cada forma en cada una.) Con el cierre
+de LightDM, con el kernel 6.12 se vio `pulso-prueba login:` (la consola
+de `agetty`) unos 0,3 s antes de LightDM: en BIOS en las dos corridas de
+ext4 y en UEFI en la última de LUKS. Al final de la etapa 1, `agetty` todavía no
 escribió nada cuando Plymouth se va, y la pantalla queda negra hasta que
 LightDM pinta. **Pulso cierra Plymouth al final de la etapa 1**, con un
 archivo en `/etc/runit/core-services/` como el de la prueba. El segundo
@@ -140,7 +175,8 @@ real.
 **El aviso: fondo a medias con el kernel 6.12.** Con `linux-lts` (6.12),
 Plymouth pinta su fondo solo detrás de los dibujos y el resto de la
 pantalla queda negro, en casi todos los cuadros de cada arranque
-(22 de 23 en ext4 en esta corrida). Con 6.18 pasó en un solo cuadro. La
+(22 de 23 en ext4; con LUKS, todos los cuadros de los arranques con
+6.12). Con 6.18 pasó en un solo cuadro por arranque, como mucho. La
 sospecha es el traspaso del framebuffer del firmware (`efifb` o `vesafb`)
 al controlador DRM (`bochs` en QEMU): Plymouth empieza sobre el primero y,
 cuando llega el segundo, solo repinta lo que cambia. En una máquina real
@@ -149,6 +185,20 @@ respaldo y el de las Kepler, así que no se puede dejar así. Para la fase
 1, en este orden: que el tema vuelva a pintar todo el fondo cada tanto, y
 si no alcanza, empaquetar un Plymouth más nuevo en el repositorio de
 Pulso (las notas 2.5 ya lo preveían).
+
+### Aparte: `elogind` y `polkitd` caídos
+
+En unos cuantos arranques de las
+primeras corridas, `sv status` daba `elogind` o `polkitd` como `down: 0s,
+want up`. El agente lo aclaró: había un `elogind-daemon` hijo de PID 1,
+lanzado por D-Bus (su archivo de activación dice `elogind --daemon`)
+cuando LightDM lo pidió antes de que runit lo levantara; la copia de runit
+no consigue su nombre en el bus, sale y `runsv` la vuelve a lanzar cada
+segundo, para siempre. Lo mismo con `polkitd`. Void, por defecto, no
+activa esos servicios: los arranca D-Bus. Sin los servicios de runit, en
+los 8 arranques de la última corrida hubo una sola copia de cada uno y
+`elogind` vio `seat0` con la sesión de LightDM. `elogind` monta solo su
+cgroup (lo que hacía `elogind.wrapper`) y `/run` ya es tmpfs.
 
 ## 4. GRUB, kernels y ganchos (F0-6, F0-11)
 
@@ -201,14 +251,24 @@ Pulso (las notas 2.5 ya lo preveían).
   para ver si se colgó hay que mirar las otras líneas.
 - En BIOS, QEMU a veces manda dos eventos `RESET` en el mismo reinicio,
   a unos 60 ms; la prueba los cuenta como uno.
-- Tiempos: la instalación, unos 5 min con ext4 y TODO-LUKS con LUKS; los
-  ocho arranques, 3,5 min con ext4 y TODO-LUKS con LUKS.
+- Tiempos: la instalación, unos 5 min con ext4 y 5,5 min con LUKS; los
+  ocho arranques, 3,5 min con ext4 y 4,5 min con LUKS.
+- Para iterar sobre un arreglo, el flujo se lanza a mano reusando la ISO
+  y `pulso-calamares` de una corrida anterior y solo con el esquema que
+  falla: 13 min en vez de una hora. Las marcas en la consola serie
+  (initramfs y etapa 1 de runit, con la lista de procesos si algo se
+  traba) dicen dónde se quedó un arranque sin ver la pantalla.
+- Los temas de Plymouth se pueden probar sin QEMU: Plymouth con el
+  renderizador X11 en Xvfb (LEEME de la prueba).
 
 ## 7. Cambios que salen de aquí
 
 | Dónde | Cambio |
 |---|---|
 | Plan, 2.3 (`--post-copia`) | `rd.luks.uuid=` de cada línea de `/etc/crypttab` en `GRUB_CMDLINE_LINUX` |
+| Plan, 2.3 (`--post-copia`) | `/etc/fstab` ordenado por punto de montaje, para el `mount -a` de runit |
+| Plan, #22 | `elogind` y `polkitd` sin servicio de runit: los arranca D-Bus |
+| Fase 1, tema `pulso` | Bajar la memoria de los cuadros de la luz (el de prueba usa ~28 MiB en el initramfs) |
 | Plan, sección 11, y notas 2.5 | Plymouth se cierra al final de la etapa 1 de runit (`plymouth quit --retain-splash`), no desde LightDM |
 | Plan, fase 1 (tema `pulso`) | Fondo a medias con 6.12: el tema repinta todo el fondo; si no alcanza, Plymouth más nuevo en el repositorio de Pulso |
 | Notas 1.1 | `localeGenPath`, `guessLayout: false`, `entropy-files: []` y `restartNowCommand` sin `systemctl` |
