@@ -55,6 +55,32 @@ def nombre_de_patron(patron):
     return patron
 
 
+def carpetas_initrd(ruta):
+    """Suma el listado de lsinitrd por carpeta: firmware por fabricante,
+    módulos por subsistema y el resto por los dos primeros niveles.
+    Los tamaños son los de dentro del initrd, sin comprimir."""
+    try:
+        f = open(ruta, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    sumas = {}
+    with f:
+        for linea in f:
+            c = linea.split(None, 8)
+            if len(c) < 9 or not c[0].startswith("-") or not c[4].isdigit():
+                continue
+            nombre = c[8].strip()
+            p = nombre.split("/")
+            if nombre.startswith("usr/lib/firmware/"):
+                clave = "/".join(p[:4]) if len(p) > 4 else "usr/lib/firmware (sueltos)"
+            elif nombre.startswith("usr/lib/modules/") and len(p) > 7:
+                clave = "módulos " + "/".join(p[5:7])
+            else:
+                clave = "/".join(p[:2])
+            sumas[clave] = sumas.get(clave, 0) + int(c[4])
+    return sumas
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--informe", required=True)
@@ -183,6 +209,28 @@ def main():
         for linea in firmware.splitlines()[:20]:
             mb, carpeta = linea.split(None, 1)
             print(f"| {carpeta} | {mb} |")
+
+    def tamano(nombre):
+        v = leer(os.path.join(a.informe, f"tamano-initrd-{nombre}.txt"))
+        return int(v) if v and v.isdigit() else None
+
+    t_iso = tamano("iso")
+    if t_iso:
+        print("\n### Initrd de la live\n")
+        print(f"- Como lo hace void-mklive (`dracut -N`, sin hostonly): **{t_iso / MIB:,.0f} MiB**.")
+        for nombre, texto in (("sin-red", "Sin los módulos de red (la live no arranca por red)"),
+                              ("sin-red-ni-nouveau", "Sin red y sin nouveau")):
+            t_otro = tamano(nombre)
+            if t_otro:
+                print(f"- {texto}: {t_otro / MIB:,.0f} MiB (ahorra {(t_iso - t_otro) / MIB:,.0f} MiB).")
+            else:
+                print(f"- {texto}: no se pudo medir.")
+        sumas = carpetas_initrd(os.path.join(a.informe, "initrd-iso-lista.txt"))
+        if sumas:
+            print("\n| Dentro del initrd de la ISO (sin comprimir) | MiB |")
+            print("|---|---:|")
+            for clave, b in sorted(sumas.items(), key=lambda kv: -kv[1])[:15]:
+                print(f"| {clave} | {b / MIB:,.1f} |")
 
     faltan = sorted(p for p in pedidos if p not in paquetes)
     if faltan:

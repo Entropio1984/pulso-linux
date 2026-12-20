@@ -3,7 +3,7 @@
 # Corre como root dentro del contenedor de Void (ci/en-void.sh), ya
 # preparado con:
 #   sh ci/preparar-void.sh bash git kmod xz lzo dosfstools e2fsprogs \
-#      squashfs-tools zstd python3 util-linux
+#      squashfs-tools zstd python3 util-linux dracut
 #
 # Diferencias con la ISO que se publicará:
 # - Lleva la consola serie (console=ttyS0) para que la CI pueda entrar a
@@ -77,6 +77,10 @@ mount -o loop,ro "$ISO" "$m_iso"
 mount -o loop,ro "$m_iso/LiveOS/squashfs.img" "$m_sq"
 mount -o loop,ro "$m_sq/LiveOS/rootfs.img" "$m_raiz"
 stat -c %s "$m_iso/LiveOS/squashfs.img" > "$INFORME/tamano-squashfs.txt"
+# El initrd tal como lo hace void-mklive (se compara en medir.py con los
+# que midió analizar-rootfs.sh).
+stat -c %s "$m_iso/boot/initrd" > "$INFORME/tamano-initrd-iso.txt"
+lsinitrd "$m_iso/boot/initrd" > "$INFORME/initrd-iso-lista.txt" 2>&1 || true
 ls -la "$m_iso" "$m_iso/boot" "$m_iso/LiveOS" > "$INFORME/iso-contenido.txt" 2>&1 || true
 cp "$m_iso/boot/grub/grub_void.cfg" "$INFORME/" 2>/dev/null || true
 du -sb "$m_raiz" | cut -f1 > "$INFORME/tamano-rootfs.txt"

@@ -37,3 +37,26 @@ ls -1 "$ROOTFS/etc/runit/runsvdir/default/" > "$INFORME/servicios.txt"
 	echo "--- /etc/xbps.d"; ls -1 "$ROOTFS/etc/xbps.d" 2>/dev/null || true
 	echo "--- /usr/share/xbps.d"; ls -1 "$ROOTFS/usr/share/xbps.d" 2>/dev/null || true
 } > "$INFORME/xbps.d.txt"
+
+# F0-15: el initrd de la live. void-mklive lo genera con "dracut -N" (sin
+# hostonly) y mete los controladores de red y de video con su firmware.
+# Con esta misma raíz se mide cuánto pesaría sin la red (la live no
+# arranca por red) y, además, sin nouveau (que trae el firmware GSP de
+# NVIDIA). Los initrd se generan en /tmp de la raíz, se miden y se
+# borran: la raíz queda como estaba.
+kver=$(find "$ROOTFS/usr/lib/modules" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tail -n 1)
+SIN_RED="systemd network network-manager kernel-network-modules qemu-net"
+medir_initrd() {
+	nombre=$1
+	shift
+	if chroot "$ROOTFS" dracut -q -N --zstd --add-drivers ahci --force "$@" \
+		"/tmp/initrd-$nombre" "$kver" > "$INFORME/dracut-$nombre.log" 2>&1; then
+		stat -c %s "$ROOTFS/tmp/initrd-$nombre" > "$INFORME/tamano-initrd-$nombre.txt"
+		chroot "$ROOTFS" lsinitrd "/tmp/initrd-$nombre" > "$INFORME/initrd-$nombre-lista.txt" 2>&1 || true
+	else
+		echo "dracut falló al medir el initrd $nombre (ver dracut-$nombre.log)" >&2
+	fi
+	rm -f "$ROOTFS/tmp/initrd-$nombre"
+}
+medir_initrd sin-red --omit "$SIN_RED"
+medir_initrd sin-red-ni-nouveau --omit "$SIN_RED" --omit-drivers nouveau

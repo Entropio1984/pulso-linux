@@ -48,7 +48,7 @@ jobs:
         run: bash ci/liberar-disco.sh
       - name: Construir la ISO
         run: |
-          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git kmod xz lzo dosfstools e2fsprogs squashfs-tools zstd python3 util-linux &&
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git kmod xz lzo dosfstools e2fsprogs squashfs-tools zstd python3 util-linux dracut &&
             bash iso/construir.sh'
       - name: Resumen
         if: always()
