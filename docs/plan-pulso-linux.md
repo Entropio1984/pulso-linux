@@ -582,8 +582,10 @@ Lo que cambia en el plan:
   nouveau, 140 MiB; firmware de servidores con `noextract`, unos 180;
   visor de PDF sin WebKit, unos 80) y LibreOffice fuera de la Ligera,
   como en Lázaro (queda en unos 1.560 MiB). Con LibreOffice dentro, sin
-  Java ni kernel de respaldo, quedaría en unos 1.830. La decisión es de
-  Julián, en la fase 1.
+  Java ni kernel de respaldo, quedaría en unos 1.830. **Decisión de
+  Julián (20-12-2026): LibreOffice fuera de la Ligera**; si se marca en
+  el instalador, se descarga con internet, como en Lázaro. La Completa
+  lo trae.
 - **Fase 1, ISO:** el initrd de la live lleva su propia configuración de
   dracut (sin los módulos de red y sin nouveau, que carga después desde
   la raíz); se vuelve a medir con Plymouth (F0-16), que quiere el

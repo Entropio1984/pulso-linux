@@ -88,16 +88,16 @@ para la Completa y para los equipos instalados, donde LibreOffice lo
 arrastra igual. Además, `libicu78` (38 MiB) convive con `libicu79` porque
 Void todavía no recompiló todo contra ICU 79; se va solo.
 
-Dos caminos, que se deciden en la fase 1 (la que construye la Ligera de
-verdad):
+Había dos caminos y **Julián eligió el primero** (20-12-2026); la fase 1,
+que construye la Ligera de verdad, lo aplica:
 
-- **Recomendado: LibreOffice fuera de la Ligera**, como ya hace Lázaro
+- **Elegido: LibreOffice fuera de la Ligera**, como ya hace Lázaro
   (lo sacó al llegar a 2.097 MB), más los tres recortes sin costo. La
   Ligera queda en unos 1.560 MiB, con casi 500 MiB de margen para
   Calamares, las herramientas de Pulso, Plymouth y lo que crezca Void.
-- **LibreOffice dentro:** los tres recortes sin costo, Java fuera y el
-  kernel de respaldo fuera dejan la Ligera en unos 1.830 MiB, con un
-  margen de 220 MiB que Void se irá comiendo.
+- **Descartado, LibreOffice dentro:** los tres recortes sin costo, Java
+  fuera y el kernel de respaldo fuera dejan la Ligera en unos 1.830 MiB,
+  con un margen de 220 MiB que Void se irá comiendo.
 
 ## 4. Lo que la live dice para el instalador (notas 1.1 y 1.4)
 
@@ -133,7 +133,7 @@ verdad):
 
 | Dónde | Cambio |
 |---|---|
-| Plan, #62 y fase 1 | Presupuesto de la Ligera con los recortes de la sección 3; la decisión sobre LibreOffice es de Julián |
+| Plan, #62 y fase 1 | Presupuesto de la Ligera con los recortes de la sección 3 y LibreOffice fuera (decisión de Julián) |
 | Plan, fase 1 | Initrd de la live con su propia configuración de dracut (sin red ni nouveau); medir de nuevo con Plymouth (F0-16), que quiere el controlador de video en el initrd |
 | Plan, Kepler | `ibt=off` con `nvidia470` en procesadores con IBT, con cualquier kernel; aviso de Retbleed en el manual |
 | Notas 1.1 | `users.conf` sin `bluetooth` obligatorio |
