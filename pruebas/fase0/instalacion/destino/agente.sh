@@ -81,8 +81,18 @@ dato "teclado: $(grep -h '^KEYMAP=' /etc/rc.conf /etc/vconsole.conf 2>/dev/null 
 dato "video: $(dmesg | grep -iE 'drm|fbcon|efifb|vesafb|simplefb|bochs|virtio.gpu' | grep -v 'ACPI' | head -n 8 | cut -c1-120 | una_linea)"
 dato "tarjetas: $(ls /sys/class/drm 2>/dev/null | una_linea)| fb0: $(cat /sys/class/graphics/fb0/name 2>/dev/null)"
 dato "config del kernel: $(grep -hE '^CONFIG_(DRM_SIMPLEDRM|SYSFB_SIMPLEFB|FB_EFI|FB_VESA|DRM_FBDEV_EMULATION|FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER|DRM_BOCHS)=' "/boot/config-$(uname -r)" 2>/dev/null | una_linea)"
-dato "servicios caídos: $(sv status /var/service/* 2>/dev/null | grep -v '^run:' | cut -d: -f2 | una_linea)"
-dato "plymouth en el registro: $(grep -ih plymouth /var/log/socklog/everything/current 2>/dev/null | grep -v 'ommand line' | tail -n 4 | cut -c1-160 | una_linea)"
+dato "servicios caídos: $(sv status /var/service/* 2>/dev/null | grep -v '^run:' | cut -d';' -f1 | una_linea)"
+# elogind y polkitd aparecen caídos en algunos arranques, con los dos
+# kernels. Sospecha: los lanzó antes dbus-daemon (activación por D-Bus,
+# cuando LightDM los pide), la copia de runit no consigue su nombre en el
+# bus, sale y runsv la vuelve a lanzar cada segundo. Para verlo: cuánto
+# lleva cada servicio, quién es el padre de cada proceso y qué dicen en
+# el registro.
+dato "dbus, elogind, polkitd y lightdm: $(sv status dbus elogind polkitd lightdm 2>/dev/null | cut -d';' -f1 | sed 's|/var/service/||' | una_linea)"
+dato "procesos de elogind y polkitd: $(ps -eo pid=,ppid=,etimes=,args= | awk '$4 ~ /[e]logind|[p]olkitd/' | while read -r pid padre t prog _; do printf '%s %s (padre: %s, hace %s s); ' "$pid" "$prog" "$(ps -o comm= -p "$padre")" "$t"; done)"
+dato "activación por D-Bus: $(grep -H '^Exec=' /usr/share/dbus-1/system-services/org.freedesktop.login1.service /usr/share/dbus-1/system-services/org.freedesktop.PolicyKit1.service 2>/dev/null | sed 's|.*/||' | una_linea)"
+dato "elogind y polkit en el registro: $(grep -hiE 'elogind|polkit' /var/log/socklog/everything/current 2>/dev/null | tail -n 6 | cut -c1-160 | una_linea)"
+dato "plymouth en el registro:$(grep -ih plymouth /var/log/socklog/everything/current 2>/dev/null | grep -v 'ommand line' | tail -n 4 | cut -c1-160 | una_linea)"
 
 principal=$(kernel_version linux)
 respaldo=$(kernel_version linux-lts)

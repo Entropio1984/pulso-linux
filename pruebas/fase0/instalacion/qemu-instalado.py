@@ -82,7 +82,16 @@ class Serie:
         # Una letra de dos bytes (la "ó") puede quedar partida entre dos
         # lecturas del socket.
         self.utf8 = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        self.registro = registro
         self.log = open(registro, "a", encoding="utf-8", errors="replace")
+
+    def cola(self, n):
+        """Las últimas n líneas de la consola serie, sin caracteres de control."""
+        self.log.flush()
+        with open(self.registro, encoding="utf-8", errors="replace") as f:
+            lineas = f.read().replace("\r", "").split("\n")
+        limpias = ["".join(c for c in x if c.isprintable()) for x in lineas]
+        return [x for x in limpias if x.strip()][-n:]
 
     def lineas(self):
         try:
@@ -361,6 +370,11 @@ class Prueba:
                     m = re.search(r"\] kernel: (\S+)$", texto)
                     if m:
                         b.kernel = m.group(1)
+                elif orden.startswith("DIAG"):
+                    # Marcas del initramfs y de la etapa 1 de runit
+                    # (destino/dracut/99pulsoprueba, etapa1-diag-*.sh): dicen
+                    # hasta dónde llegó un arranque que se traba.
+                    print(f"--- [{fw} {b.agente or b.n}] {orden}", flush=True)
                 elif orden.startswith("CAPTURA"):
                     nombre = orden.split()[1] if len(orden.split()) > 1 else f"inicio-{fw}"
                     self.captura(qmp, nombre)
@@ -398,6 +412,12 @@ class Prueba:
             if time.time() - b.t0 > 420 and b.inicio is None:
                 self.captura(qmp, f"atascado-{fw}-{b.n}")
                 self.anotar("NO PASA", f"[{fw}] el arranque {b.n} no llegó al agente en 7 minutos")
+                # Lo último de la consola serie (los mensajes del kernel y
+                # las marcas DIAG): sin esto no se sabe dónde se trabó.
+                print(f"::group::[{fw} {b.n}] consola serie, últimas líneas", flush=True)
+                for x in serie.cola(80):
+                    print(x[:400], flush=True)
+                print("::endgroup::", flush=True)
                 break
 
 

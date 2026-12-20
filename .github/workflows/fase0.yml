@@ -8,6 +8,19 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    # A mano se puede correr solo la instalación, reusando la ISO y el
+    # pulso-calamares de una corrida anterior (sus artefactos duran 5 y
+    # 7 días): para arreglar una prueba de instalación sin compilar todo
+    # otra vez. Sin "reusar" corre todo, como en un PR.
+    inputs:
+      reusar:
+        description: "Número de una corrida anterior: corre solo la instalación con su ISO y su pulso-calamares"
+        type: string
+        default: ""
+      esquemas:
+        description: 'Esquemas que se instalan, en JSON (por ejemplo ["luks"])'
+        type: string
+        default: '["ext4", "luks"]'
 
 # Sin cancelación automática: cada commit corre completo, porque los
 # trabajos largos (ISO, xbps-src) dan resultados útiles aunque llegue un
@@ -15,10 +28,12 @@ on:
 
 permissions:
   contents: read
+  actions: read # bajar los artefactos de otra corrida (reusar)
 
 jobs:
   xbps:
     name: xbps y pruebas sueltas (F0-4, F0-7, F0-8, F0-12, F0-13)
+    if: ${{ !inputs.reusar }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -48,6 +63,7 @@ jobs:
 
   iso:
     name: ISO de prueba con void-mklive (F0-15 tamaño)
+    if: ${{ !inputs.reusar }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -128,6 +144,7 @@ jobs:
 
   nvidia470:
     name: nvidia470 de Pulso (F0-9, F0-10)
+    if: ${{ !inputs.reusar }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -162,6 +179,7 @@ jobs:
 
   calamares:
     name: Calamares con xbps-src (F0-2, primera parte)
+    if: ${{ !inputs.reusar }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -197,12 +215,15 @@ jobs:
   instalacion:
     name: Instalación con Calamares y arranques en QEMU (${{ matrix.esquema }})
     needs: [iso, calamares]
+    # Con "reusar", iso y calamares no corren y los artefactos salen de
+    # aquella corrida.
+    if: ${{ !cancelled() && (inputs.reusar || (needs.iso.result == 'success' && needs.calamares.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        esquema: [ext4, luks]
+        esquema: ${{ fromJSON(inputs.esquemas || '["ext4", "luks"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Liberar disco
@@ -211,10 +232,14 @@ jobs:
         with:
           name: iso-fase0
           path: salida/iso
+          run-id: ${{ inputs.reusar || github.run_id }}
+          github-token: ${{ inputs.reusar && github.token || '' }}
       - uses: actions/download-artifact@v4
         with:
           name: paquetes-calamares
           path: salida/void-packages/hostdir/binpkgs
+          run-id: ${{ inputs.reusar || github.run_id }}
+          github-token: ${{ inputs.reusar && github.token || '' }}
       - name: Instalar QEMU, OVMF y lo que mira las capturas
         run: |
           sudo apt-get update -q
@@ -269,7 +294,8 @@ jobs:
   maquinas:
     name: machine-id de dos instalaciones (F0-3)
     needs: instalacion
-    if: always()
+    # Con "reusar" puede haber una sola instalación: no hay qué comparar.
+    if: ${{ always() && !inputs.reusar }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

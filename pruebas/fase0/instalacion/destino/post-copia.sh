@@ -162,7 +162,14 @@ EOF
 # mismo equipo y esto no hace falta.
 cat > /etc/dracut.conf.d/90-prueba-qemu.conf <<'EOF'
 add_drivers+=" bochs virtio_gpu virtio_pci virtio_blk "
+add_dracutmodules+=" pulsoprueba "
 EOF
+# También solo en la CI: marcas en la consola serie desde el initramfs y
+# desde la etapa 1 de runit, para saber dónde se traba un arranque.
+cp -R "$P/dracut/99pulsoprueba" /usr/lib/dracut/modules.d/
+chmod 755 /usr/lib/dracut/modules.d/99pulsoprueba/*.sh
+install -m 644 "$P/etapa1-diag-inicio.sh" /etc/runit/core-services/00-pulso-prueba-diag.sh
+install -m 644 "$P/etapa1-diag-fin.sh" /etc/runit/core-services/98-pulso-prueba-diag.sh
 dato "dracut.conf de Void: $(grep -vhE '^#|^$' /etc/dracut.conf /usr/lib/dracut/dracut.conf.d/*.conf 2>/dev/null | tr '\n' ' ')"
 # Cierre de Plymouth antes de LightDM (notas 2.5): las dos formas se
 # prueban en QEMU; el agente elige cuál en cada arranque.

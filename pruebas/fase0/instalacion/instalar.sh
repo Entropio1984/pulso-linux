@@ -122,9 +122,10 @@ EOF
 
 # --- Lo que la --post-copia de prueba copia al destino ---------------------------
 rm -rf "$P"
-mkdir -p "$P/xbps.d" "$P/plymouth/pulso-prueba" "$P/dkms"
+mkdir -p "$P/xbps.d" "$P/plymouth/pulso-prueba" "$P/dkms" "$P/dracut"
 cp "$I"/destino/*.sh "$I/destino/agente-run" "$I/destino/pulso-grub-install-prueba" "$P/"
 cp -R "$I/destino/dkms/pulso-prueba-1.0" "$P/dkms/"
+cp -R "$I/destino/dracut/99pulsoprueba" "$P/dracut/"
 cp /etc/xbps.d/*.conf "$P/xbps.d/"
 python3 -I "$I/plymouth/generar.py" "$P/plymouth/pulso-prueba"
 cp "$I/plymouth/pulso-prueba.plymouth" "$I/plymouth/pulso-prueba.script" "$P/plymouth/pulso-prueba/"

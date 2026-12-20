@@ -43,6 +43,22 @@ trabajo `instalacion` de `.github/workflows/fase0.yml`.
    kernels. Pasa si alguna forma deja ver LightDM sin la consola en BIOS
    y en UEFI; cuál conviene se decide en el informe, con varias corridas.
 
+## Cuando un arranque se traba
+
+El initramfs (módulo de dracut `destino/dracut/99pulsoprueba`) y la
+etapa 1 de runit (`destino/etapa1-diag-*.sh`) escriben marcas `DIAG` en
+la consola serie: cuándo empieza el initramfs, cuándo encuentra y monta
+la raíz, cuándo empieza y termina la etapa 1. Si no avanzan, cada 20 o
+30 s mandan la lista de procesos con dónde espera cada uno en el kernel
+(`wchan`). `qemu-instalado.py` las copia al registro, y si un arranque no
+llega al agente en 7 minutos, también las últimas líneas de la consola
+serie. Nada de esto existe en una instalación de verdad.
+
+Para probar de nuevo solo la instalación sin compilar todo, el flujo de
+trabajo se puede lanzar a mano (`workflow_dispatch`) con `reusar` (el
+número de una corrida cuya ISO y cuyo `pulso-calamares` sigan
+disponibles) y `esquemas` (por ejemplo `["luks"]`).
+
 ## Qué no es como en una instalación de verdad
 
 - Calamares muestra solo las pantallas de idioma, teclado y usuario, y
