@@ -9,9 +9,9 @@ on:
   pull_request:
   workflow_dispatch:
 
-concurrency:
-  group: fase0-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+# Sin cancelación automática: cada commit corre completo, porque los
+# trabajos largos (ISO, xbps-src) dan resultados útiles aunque llegue un
+# commit nuevo. Una corrida que ya no sirve se cancela a mano.
 
 permissions:
   contents: read
