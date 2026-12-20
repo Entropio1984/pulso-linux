@@ -1,0 +1,54 @@
+# Paquetes de la ISO de prueba de la fase 0, candidata a Ligera (XFCE y
+# LXQt sin internet; Plasma se descargaría). void-mklive agrega por su
+# cuenta base-system, el kernel principal (linux) y lo que necesita el
+# initramfs de la live.
+#
+# Cada "## nombre" abre un grupo. iso/medir.py calcula cuánto agrega cada
+# grupo por sí solo (lo que se ahorraría si se quitara), para decidir qué
+# entra en el presupuesto de 2 GiB (prueba F0-15).
+
+## Kernel de respaldo
+linux-lts
+
+## Sistema e instalación
+dracut zstd cryptsetup e2fsprogs dosfstools exfatprogs ntfs-3g
+grub-i386-efi grub-x86_64-efi efibootmgr os-prober rsync squashfs-tools
+xtools-minimal chrony socklog-void snooze zramen earlyoom
+dbus elogind polkit NetworkManager
+
+## Dependencias de Calamares (el paquete aún no entra en esta ISO)
+kpmcore qt6-svg qt6-declarative kf6-kcoreaddons kf6-ki18n kf6-kconfig
+kf6-kwidgetsaddons kf6-kcrash polkit-qt6 yaml-cpp libpwquality python3
+xkeyboard-config
+
+## Gráficos X11 y tipografías
+xorg-minimal xorg-input-drivers xorg-video-drivers xf86-video-intel mesa-dri
+setxkbmap xauth dejavu-fonts-ttf font-inter
+lightdm lightdm-gtk-greeter
+
+## Sonido
+pipewire wireplumber alsa-pipewire rtkit
+
+## Escritorio XFCE
+xfce4 xfce4-pulseaudio-plugin xfce4-whiskermenu-plugin xfce4-screenshooter
+network-manager-applet mousepad ristretto atril
+
+## Escritorio LXQt
+lxqt nm-tray lximage-qt lxqt-archiver
+
+## Firefox
+firefox firefox-i18n-es-ES firefox-i18n-pt-BR
+
+## LibreOffice
+libreoffice-writer libreoffice-calc libreoffice-impress
+libreoffice-i18n-es libreoffice-i18n-pt-BR
+
+## Multimedia
+mpv
+
+## Impresión
+cups cups-filters system-config-printer
+
+## Utilidades comunes
+gvfs gvfs-mtp gvfs-smb udisks2 gnome-keyring xdg-user-dirs xdg-utils
+xarchiver

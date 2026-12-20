@@ -1,0 +1,6 @@
+# Salidas de la CI y de las pruebas locales
+/salida/
+/void-packages/
+*.iso
+*.qcow2
+__pycache__/

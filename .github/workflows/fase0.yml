@@ -1,0 +1,187 @@
+# Pruebas de viabilidad de la fase 0 (docs/notas-fase-0.md, sección 4).
+# Todo lo que toca Void corre dentro de su contenedor oficial
+# (ci/en-void.sh); las versiones fijadas están en config.env.
+name: Fase 0
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Sin cancelación automática: cada commit corre completo, porque los
+# trabajos largos (ISO, xbps-src) dan resultados útiles aunque llegue un
+# commit nuevo. Una corrida que ya no sirve se cancela a mano.
+
+permissions:
+  contents: read
+
+jobs:
+  xbps:
+    name: xbps (F0-8 orden de repositorios, F0-13 noextract)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pruebas de xbps en Void
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash &&
+            { bash pruebas/fase0/f0-8-orden-repos.sh; r1=$?;
+              bash pruebas/fase0/f0-13-noextract.sh; r2=$?;
+              exit $((r1 + r2)); }'
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-xbps
+          path: salida/pruebas/
+
+  iso:
+    name: ISO de prueba con void-mklive (F0-15 tamaño)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco
+        run: bash ci/liberar-disco.sh
+      - name: Construir la ISO
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git kmod xz lzo dosfstools e2fsprogs squashfs-tools zstd python3 util-linux dracut &&
+            bash iso/construir.sh'
+      - name: Resumen
+        if: always()
+        run: cat salida/informe-iso/resumen.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Subir la ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: iso-fase0
+          path: |
+            salida/iso/*.iso
+            salida/iso/*.sha256
+          retention-days: 5
+          compression-level: 0
+      - name: Subir el informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-iso
+          path: salida/informe-iso/
+
+  qemu:
+    name: Arranque en QEMU (F0-1, ${{ matrix.firmware }})
+    needs: iso
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso-fase0
+          path: salida/iso
+      - name: Instalar QEMU y OVMF
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 ovmf imagemagick
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
+      - name: Arrancar la ISO
+        run: |
+          python3 pruebas/fase0/f0-1-qemu.py --iso salida/iso/pulso-fase0-x86_64.iso \
+            --firmware ${{ matrix.firmware }} --salida salida/pruebas/f0-1-${{ matrix.firmware }}
+      - name: Capturas en el registro
+        if: always()
+        run: |
+          # Los artefactos no siempre se pueden bajar: las capturas van
+          # también al registro, achicadas a JPEG y en base64.
+          for png in salida/pruebas/f0-1-${{ matrix.firmware }}/*.png; do
+            [ -f "$png" ] || continue
+            echo "=== captura $(basename "$png" .png).jpg ==="
+            convert "$png" -resize '960x>' -quality 70 jpg:- | base64 -w 200
+            echo "=== fin de la captura ==="
+          done
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-qemu-${{ matrix.firmware }}
+          path: salida/pruebas/
+
+  nvidia470:
+    name: nvidia470 de Pulso (F0-9, F0-10)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco
+        run: bash ci/liberar-disco.sh
+      - name: Compilar nvidia470 con xbps-src
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git sudo curl &&
+            bash ci/xbps-src.sh nvidia470'
+      - name: Instalar, compilar el módulo para cada kernel y probar Xorg
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash curl zstd void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
+            bash pruebas/fase0/f0-9-nvidia470.sh'
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-nvidia470
+          path: |
+            salida/pruebas/
+            salida/registros/
+            salida/binpkgs.txt
+            salida/void-packages.rev
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquetes-nvidia470
+          path: salida/void-packages/hostdir/binpkgs/
+          retention-days: 7
+
+  calamares:
+    name: Calamares con xbps-src (F0-2, primera parte)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco
+        run: bash ci/liberar-disco.sh
+      - name: Compilar pulso-calamares con xbps-src
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git sudo curl &&
+            bash ci/xbps-src.sh pulso-calamares'
+      - name: Instalar y arrancar sin pantalla
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash &&
+            bash pruebas/fase0/f0-2-calamares.sh'
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-calamares
+          path: |
+            salida/pruebas/
+            salida/registros/
+            salida/binpkgs.txt
+            salida/void-packages.rev
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquetes-calamares
+          path: salida/void-packages/hostdir/binpkgs/
+          retention-days: 7

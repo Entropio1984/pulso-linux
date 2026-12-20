@@ -19,6 +19,15 @@ equipo listo para usar, desde computadores viejos hasta equipos modernos.
   gráfico seguro.
 - **LXQt** para equipos con menos de 2 GB.
 
+## Documentación
+
+- [Plan de trabajo corregido](docs/plan-pulso-linux.md)
+- [Notas de la fase 0](docs/notas-fase-0.md),
+  [pruebas de la fase 0](docs/fase-0/README.md) y
+  [informe de resultados](docs/fase-0/informe.md)
+- [Optimización futura para x86-64-v3/v4](docs/arquitectura-x86-64-v3-v4.md)
+  (no entra en la versión 1)
+
 ## Licencia
 
 Pulso Linux se publica bajo la licencia GPL-3.0 (ver [LICENSE](LICENSE)).
