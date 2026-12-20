@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Pulso (prueba)
+Description=Tema de prueba de la fase 0: línea de pulso y pedido de contraseña de LUKS.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/pulso-prueba
+ScriptFile=/usr/share/plymouth/themes/pulso-prueba/pulso-prueba.script

@@ -1,0 +1,47 @@
+# Prueba de instalación de la fase 0 (segunda parte)
+
+Instala Pulso con Calamares en un disco de prueba y lo arranca en QEMU,
+con BIOS y con UEFI, en dos esquemas: ext4 y ext4 + LUKS. Lo corre el
+trabajo `instalacion` de `.github/workflows/fase0.yml`.
+
+## Cómo va
+
+1. **`instalar.sh`** (en el contenedor de Void, como root). Monta la raíz
+   de la ISO de la fase 0 en `/run/rootfsbase`, como la ve Calamares en
+   la live, crea un disco de 16 GiB en un loop y corre Calamares sin
+   pantalla (Xvfb), con una captura cada 2 segundos. Al final abre el
+   disco desde afuera y revisa lo que quedó.
+2. **Calamares** (`calamares/`) sigue la secuencia de las notas (1.1),
+   toda en `exec`, con dos módulos que solo existen acá:
+   - `pulsoparticion` hace lo que haría la pantalla de particionado con
+     "borrar el disco" (GPT con partición BIOS boot y EFI, para que el
+     mismo disco arranque con los dos firmwares).
+   - `pulsoextras` es el prototipo del módulo de Pulso: llama a la
+     `--post-copia` y convierte sus líneas `PULSO-PROGRESO` en la barra.
+3. **La `--post-copia` de prueba**: `post-copia-anfitrion.sh` (afuera:
+   esquema del disco y `resolv.conf`) y `destino/post-copia.sh` (en el
+   chroot: restos de la live, machine-id, idioma, Plymouth, dracut, un
+   módulo DKMS que tarda a propósito, GRUB). `resolv.sh` y `esquema.sh`
+   son las partes que también prueban F0-4 y F0-12 por separado.
+4. **`qemu-instalado.py`** (en el runner) arranca el disco: primero UEFI,
+   después BIOS. En cada firmware, el agente del sistema instalado
+   (`destino/agente.sh`) hace tres arranques: kernel principal, kernel de
+   respaldo una sola vez (`grub-reboot`) y vuelta al principal. Con LUKS,
+   el programa escribe la clave por el teclado (lleva ñ y @, con las
+   posiciones del teclado latinoamericano) cuando ve el campo del tema de
+   Plymouth. También saca capturas seguidas de Plymouth a LightDM, para
+   ver si se asoma la consola de texto.
+
+## Qué no es como en una instalación de verdad
+
+- Calamares no muestra pantallas: las de idioma, teclado y usuario dejan
+  sus trabajos con los valores de sus `.conf` (la de idioma no deja
+  zona horaria si no se muestra; se anota).
+- `grub-install` va con `--no-nvram` (no se tocan las variables EFI del
+  runner); el arranque UEFI usa el respaldo `EFI/BOOT/BOOTX64.EFI`.
+- dracut `hostonly` mira el runner, no la máquina de QEMU: se agregan a
+  mano los controladores de video y de disco de QEMU
+  (`90-prueba-qemu.conf`).
+- El tema de Plymouth (`plymouth/`) es de prueba: una línea de pulso y el
+  pedido de contraseña aprobado, sin imágenes de la marca. El definitivo,
+  con el isotipo, es de la fase 1.

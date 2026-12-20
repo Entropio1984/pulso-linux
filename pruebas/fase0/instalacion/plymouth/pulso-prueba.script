@@ -1,0 +1,106 @@
+# Tema de prueba de la pantalla de arranque de Pulso Linux (fase 0,
+# F0-16). Una línea de pulso que late cada 3 s y, cuando dracut pide la
+# clave del disco, el campo aprobado: candado y un punto por tecla, sin
+# texto. Mientras espera la clave, la línea respira despacio. El tema
+# definitivo, con el isotipo, es de la fase 1.
+
+Window.SetBackgroundTopColor(0.027, 0.043, 0.102);
+Window.SetBackgroundBottomColor(0.027, 0.043, 0.102);
+
+ancho = Window.GetWidth();
+alto = Window.GetHeight();
+x0 = Window.GetX();
+y0 = Window.GetY();
+
+linea.imagen = Image("linea.png");
+lx = x0 + ancho / 2 - linea.imagen.GetWidth() / 2;
+ly = y0 + alto * 0.45 - linea.imagen.GetHeight() / 2;
+linea.sprite = Sprite(linea.imagen);
+linea.sprite.SetPosition(lx, ly, 1);
+brillo.imagen = Image("brillo.png");
+brillo.sprite = Sprite(brillo.imagen);
+brillo.sprite.SetPosition(lx, ly, 2);
+brillo.sprite.SetOpacity(0);
+
+# Campo de la clave: centrado, al 73 % del alto (como la vista previa).
+campo.imagen = Image("campo.png");
+cx = x0 + ancho / 2 - campo.imagen.GetWidth() / 2;
+cy = y0 + alto * 0.733 - campo.imagen.GetHeight() / 2;
+campo.sprite = Sprite(campo.imagen);
+campo.sprite.SetPosition(cx, cy, 10);
+campo.sprite.SetOpacity(0);
+
+# Puntos: el primero a 70 px del borde izquierdo, cada 24 px. Caben 14;
+# después no se agregan más (tampoco se ve el largo de una clave larga).
+MAXIMO = 14;
+punto.imagen = Image("punto.png");
+pm = (punto.imagen.GetWidth() - 13) / 2;
+py = y0 + alto * 0.733 - punto.imagen.GetHeight() / 2;
+for (i = 0; i < MAXIMO; i++)
+  {
+    puntos[i] = Sprite(punto.imagen);
+    puntos[i].SetPosition(cx + 70 - pm + i * 24, py, 11);
+    puntos[i].SetOpacity(0);
+  }
+cursor.imagen = Image("cursor.png");
+cursor.sprite = Sprite(cursor.imagen);
+cursor.sprite.SetOpacity(0);
+cursor_y = y0 + alto * 0.733 - cursor.imagen.GetHeight() / 2;
+
+modo = "normal";
+tic = 0;
+
+# Plymouth llama a esta función 50 veces por segundo.
+fun refrescar ()
+  {
+    tic++;
+    if (modo == "clave")
+      {
+        b = 0.5 - 0.5 * Math.Cos(2 * Math.Pi * tic / 110);
+        brillo.sprite.SetOpacity(0.55 * b);
+        if ((tic % 50) < 30)
+            cursor.sprite.SetOpacity(1);
+        else
+            cursor.sprite.SetOpacity(0);
+      }
+    else
+      {
+        f = tic % 150;
+        if (f < 8)
+            b = f / 8;
+        else
+            b = 1 - (f - 8) / 30;
+        if (b < 0)
+            b = 0;
+        brillo.sprite.SetOpacity(b);
+      }
+  }
+Plymouth.SetRefreshFunction(refrescar);
+
+fun mostrar_clave (pregunta, teclas)
+  {
+    modo = "clave";
+    campo.sprite.SetOpacity(1);
+    for (i = 0; i < MAXIMO; i++)
+      {
+        if (i < teclas)
+            puntos[i].SetOpacity(1);
+        else
+            puntos[i].SetOpacity(0);
+      }
+    n = teclas;
+    if (n > MAXIMO)
+        n = MAXIMO;
+    cursor.sprite.SetPosition(cx + 70 + n * 24 + 2, cursor_y, 12);
+  }
+Plymouth.SetDisplayPasswordFunction(mostrar_clave);
+
+fun modo_normal ()
+  {
+    modo = "normal";
+    campo.sprite.SetOpacity(0);
+    cursor.sprite.SetOpacity(0);
+    for (i = 0; i < MAXIMO; i++)
+        puntos[i].SetOpacity(0);
+  }
+Plymouth.SetDisplayNormalFunction(modo_normal);

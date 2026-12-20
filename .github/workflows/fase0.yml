@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   xbps:
-    name: xbps (F0-8 orden de repositorios, F0-13 noextract)
+    name: xbps y pruebas sueltas (F0-4, F0-7, F0-8, F0-12, F0-13)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -29,6 +29,14 @@ jobs:
             { bash pruebas/fase0/f0-8-orden-repos.sh; r1=$?;
               bash pruebas/fase0/f0-13-noextract.sh; r2=$?;
               exit $((r1 + r2)); }'
+      - name: resolv.conf, candado y esquemas de disco en Void
+        if: always()
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash dbus polkit shadow util-linux cryptsetup lvm2 btrfs-progs e2fsprogs dosfstools &&
+            { bash pruebas/fase0/f0-4-resolv.sh; r1=$?;
+              bash pruebas/fase0/f0-7-candado.sh; r2=$?;
+              bash pruebas/fase0/f0-12-esquemas.sh; r3=$?;
+              exit $((r1 + r2 + r3)); }'
       - name: Resumen
         if: always()
         run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
@@ -185,3 +193,92 @@ jobs:
           name: paquetes-calamares
           path: salida/void-packages/hostdir/binpkgs/
           retention-days: 7
+
+  instalacion:
+    name: Instalación con Calamares y arranques en QEMU (${{ matrix.esquema }})
+    needs: [iso, calamares]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        esquema: [ext4, luks]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco
+        run: bash ci/liberar-disco.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso-fase0
+          path: salida/iso
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes-calamares
+          path: salida/void-packages/hostdir/binpkgs
+      - name: Instalar QEMU, OVMF y lo que mira las capturas
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 ovmf imagemagick python3-pil python3-numpy
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Instalar con Calamares (sin pantalla)
+        run: |
+          VOID_DOCKER_EXTRA="-v /run/udev:/run/udev:ro" ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash &&
+            bash pruebas/fase0/instalacion/instalar.sh ${{ matrix.esquema }}'
+      - name: Arrancar lo instalado (UEFI y BIOS, tres arranques cada uno)
+        if: always() && hashFiles('salida/instalacion/maquina.txt') != ''
+        run: |
+          # salida/ la creó el contenedor (root); QEMU corre como el usuario del runner.
+          sudo chown -R "$(id -u):$(id -g)" salida
+          python3 pruebas/fase0/instalacion/qemu-instalado.py --disco salida/instalacion/disco.img \
+            --esquema ${{ matrix.esquema }} --salida salida/pruebas/arranque-${{ matrix.esquema }} \
+            --maquina salida/instalacion/maquina.txt
+      - name: Capturas en el registro
+        if: always()
+        run: |
+          # Los artefactos no siempre se pueden bajar: las capturas van
+          # también al registro, en JPEG y base64.
+          for img in salida/pruebas/arranque-${{ matrix.esquema }}/*.png salida/pruebas/arranque-${{ matrix.esquema }}/*.jpg; do
+            [ -f "$img" ] || continue
+            echo "=== captura ${{ matrix.esquema }}-$(basename "${img%.*}").jpg ==="
+            convert "$img" -resize '960x>' -quality 70 jpg:- | base64 -w 200
+            echo "=== fin de la captura ==="
+          done
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-instalacion-${{ matrix.esquema }}
+          path: |
+            salida/pruebas/
+            salida/instalacion/*.log
+            salida/instalacion/*.txt
+            salida/instalacion/*.jpg
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('salida/instalacion/maquina.txt') != ''
+        with:
+          name: maquina-${{ matrix.esquema }}
+          path: salida/instalacion/maquina.txt
+
+  maquinas:
+    name: machine-id de dos instalaciones (F0-3)
+    needs: instalacion
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: maquina-*
+          path: salida/maquinas
+      - name: Comparar
+        run: bash pruebas/fase0/f0-3-maquinas.sh salida/maquinas
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"

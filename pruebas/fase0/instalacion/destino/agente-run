@@ -1,0 +1,5 @@
+#!/bin/sh
+# Solo en la CI de la fase 0: agente que revisa cada arranque en QEMU.
+exec 2>&1
+/usr/libexec/pulso-prueba/agente || true
+exec sleep infinity
