@@ -82,6 +82,8 @@ cp "$m_iso/boot/grub/grub_void.cfg" "$INFORME/" 2>/dev/null || true
 du -sb "$m_raiz" | cut -f1 > "$INFORME/tamano-rootfs.txt"
 du -xsm "$m_raiz"/usr/* "$m_raiz"/var "$m_raiz"/etc "$m_raiz"/boot 2>/dev/null \
 	| sort -rn | sed "s|$m_raiz||" > "$INFORME/du-raiz.txt"
+du -xsm "$m_raiz"/usr/lib/firmware/* 2>/dev/null \
+	| sort -rn | sed "s|$m_raiz||" > "$INFORME/du-firmware.txt"
 : > "$INFORME/compresores.txt"
 for comp in zstd xz; do
 	t0=$(date +%s)
@@ -99,3 +101,11 @@ python3 -I "$RAIZ/iso/medir.py" \
 	--limite "$LIGERA_LIMITE" \
 	> "$INFORME/resumen.md"
 cat "$INFORME/resumen.md"
+
+# Los artefactos no siempre se pueden bajar: lo que miran las notas de la
+# fase 0 (1.1, 1.4) también va al registro del trabajo.
+for f in boot-grub.txt grupos.txt servicios.txt xbps.d.txt du-raiz.txt iso-contenido.txt; do
+	echo "::group::$f"
+	cat "$INFORME/$f" 2>/dev/null || echo "(no está)"
+	echo "::endgroup::"
+done

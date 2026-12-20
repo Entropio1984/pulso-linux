@@ -151,11 +151,38 @@ def main():
     print(f"| Compartido entre grupos | | {compartido / MIB:,.0f} | "
           f"{compartido * proporcion / MIB:,.0f} |")
 
+    # Quién trae cada paquete grande: los que dependen de él directamente
+    # y los pedidos de la lista (o de void-mklive) que lo arrastran.
+    inversas = {}
+    for p, ds in deps.items():
+        for d in ds:
+            inversas.setdefault(d, set()).add(p)
+    cierres = {r: alcanzables([r]) for r in raices}
+
+    def corta(nombres, n=3):
+        nombres = sorted(nombres)
+        if len(nombres) <= n:
+            return ", ".join(nombres) or "—"
+        return ", ".join(nombres[:n]) + f" (+{len(nombres) - n})"
+
     print("\n### Los 25 paquetes más grandes\n")
-    print("| Paquete | Instalado (MiB) |")
-    print("|---|---:|")
+    print("| Paquete | Instalado (MiB) | Depende de él | Lo traen (pedidos) |")
+    print("|---|---:|---|---|")
     for n in sorted(todos, key=lambda p: -int(paquetes[p].get("installed_size", 0)))[:25]:
-        print(f"| {paquetes[n]['pkgver']} | {int(paquetes[n].get('installed_size', 0)) / MIB:,.1f} |")
+        traen = [r for r, c in cierres.items() if n in c and r != n]
+        if n in raices:
+            traen.append("(pedido)")
+        print(f"| {paquetes[n]['pkgver']} | {int(paquetes[n].get('installed_size', 0)) / MIB:,.1f} "
+              f"| {corta(inversas.get(n, ()))} | {corta(traen)} |")
+
+    firmware = leer(os.path.join(a.informe, "du-firmware.txt"), "")
+    if firmware:
+        print("\n### Firmware por carpeta (MiB sin comprimir, las 20 más grandes)\n")
+        print("| Carpeta | MiB |")
+        print("|---|---:|")
+        for linea in firmware.splitlines()[:20]:
+            mb, carpeta = linea.split(None, 1)
+            print(f"| {carpeta} | {mb} |")
 
     faltan = sorted(p for p in pedidos if p not in paquetes)
     if faltan:
