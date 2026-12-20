@@ -10,7 +10,7 @@ estado real de Void Linux y contra el código de Lázaro Linux.
   `alpine-desktop-setup` (PR #57), `lazaro-nubes`. El repositorio
   `pulso-linux` estaba vacío el 17-12-2026; la fase 0 empezó el
   19-12-2026 (PR 1).
-- **Estado:** fase 0 en curso. Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
+- **Estado:** fase 0 en curso. Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
 
 ---
 
@@ -562,3 +562,33 @@ de Pulso (GIF de 3 s, en `/mnt/project-files/pulso/marca/plymouth-base.gif`).
 - Los cuadros salen de un script del repositorio (como
   `plymouth/generar-pulso.py` de Lázaro) y los PNG se guardan en el
   repositorio: compilar la ISO no necesita Pillow.
+
+## 12. Revisión 3.4: resultados de la primera parte de la fase 0 (20-12-2026)
+
+Detalle y evidencia en [fase-0/informe.md](fase-0/informe.md). Pasan
+F0-1, F0-2 (primera parte), F0-8, F0-9, F0-10 y F0-13; no pasa F0-15.
+Lo que cambia en el plan:
+
+- **#31, Kepler:** el blob de la 470 no cumple IBT con ningún kernel
+  (con 6.12 objtool da 31.197 avisos de `ENDBR`; con 6.18 y 7.3 no avisa
+  porque el parche 20 de Lázaro apaga objtool en el blob). La regla de
+  `ibt=off` se mantiene tal cual, para todos los kernels, y el manual
+  avisa que el controlador queda fuera de la mitigación de Retbleed.
+- **#31, Kepler:** el `nvidia470` de Void no compila con 6.18 ni con 7.3;
+  el de Pulso sí, con los tres kernels de Void. Se confirma el paquete
+  propio.
+- **#62, tamaño de la Ligera:** la ISO de prueba pesa 2.398 MiB. Se
+  proponen tres recortes sin costo (initrd de la live sin red ni
+  nouveau, 140 MiB; firmware de servidores con `noextract`, unos 180;
+  visor de PDF sin WebKit, unos 80) y LibreOffice fuera de la Ligera,
+  como en Lázaro (queda en unos 1.560 MiB). Con LibreOffice dentro, sin
+  Java ni kernel de respaldo, quedaría en unos 1.830. La decisión es de
+  Julián, en la fase 1.
+- **Fase 1, ISO:** el initrd de la live lleva su propia configuración de
+  dracut (sin los módulos de red y sin nouveau, que carga después desde
+  la raíz); se vuelve a medir con Plymouth (F0-16), que quiere el
+  controlador de video en el initrd.
+- **Fase 1, CI:** una tarea adelanta `VOID_PACKAGES_REV` cuando el
+  repositorio binario de Void ya compiló esa revisión.
+- **Notas 1.1:** `bluetooth` no existe en Void sin `bluez`; `users.conf`
+  no puede exigirlo.

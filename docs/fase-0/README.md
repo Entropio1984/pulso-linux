@@ -2,7 +2,8 @@
 
 Objetivo y lista completa: [plan](../plan-pulso-linux.md), sección 3, y
 [notas de la fase 0](../notas-fase-0.md), sección 4. Esta página dice qué
-prueba cada pieza del repositorio y cómo correrla.
+prueba cada pieza del repositorio y cómo correrla. Los resultados están
+en el [informe](informe.md).
 
 ## Qué corre en la CI (`.github/workflows/fase0.yml`)
 

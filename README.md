@@ -22,8 +22,9 @@ equipo listo para usar, desde computadores viejos hasta equipos modernos.
 ## Documentación
 
 - [Plan de trabajo corregido](docs/plan-pulso-linux.md)
-- [Notas de la fase 0](docs/notas-fase-0.md) y
-  [pruebas de la fase 0](docs/fase-0/README.md)
+- [Notas de la fase 0](docs/notas-fase-0.md),
+  [pruebas de la fase 0](docs/fase-0/README.md) y
+  [informe de resultados](docs/fase-0/informe.md)
 - [Optimización futura para x86-64-v3/v4](docs/arquitectura-x86-64-v3-v4.md)
   (no entra en la versión 1)
 

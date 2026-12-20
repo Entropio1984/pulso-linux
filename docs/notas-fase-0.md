@@ -43,6 +43,10 @@ Cambios respecto a la nota original:
   `lp`, `network`, `bluetooth`) y comprobarlos contra `/etc/group` de la
   live en la fase 0. Sin `sudoersGroup`: la elevación va por polkit, que
   en Void ya trata a `wheel` como administrador.
+  **Resultado de la fase 0** ([informe](fase-0/informe.md)): existen
+  todos menos `bluetooth`, que lo crea el paquete `bluez`. En
+  `users.conf`, `bluetooth` va con `must_exist: false` o se agrega
+  después de instalar `bluez`.
 
 Se mantienen las dos precisiones de la nota original:
 
