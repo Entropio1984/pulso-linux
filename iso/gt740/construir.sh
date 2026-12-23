@@ -45,7 +45,7 @@ cd "$MK"
 # console=tty0 al final: /dev/console es la pantalla (en el equipo real no
 #     hay consola serie). La CI entra por ttyS0.
 # ibt=off: el módulo cerrado no cumple IBT (F0-9).
-./mklive.sh \
+XBPS_INSTALL_CMD="$RAIZ/ci/xbps-install-reintento.sh" ./mklive.sh \
 	-a x86_64 \
 	-v linux-lts \
 	-r "$VOID_ESPEJO/current" \

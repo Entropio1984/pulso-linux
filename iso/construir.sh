@@ -55,7 +55,7 @@ SERVICIOS="dbus elogind polkitd lightdm NetworkManager chronyd zramen earlyoom s
 
 cd "$MK"
 inicio=$(date +%s)
-./mklive.sh \
+XBPS_INSTALL_CMD="$RAIZ/ci/xbps-install-reintento.sh" ./mklive.sh \
 	-a x86_64 \
 	-r "$VOID_ESPEJO/current" \
 	-k la-latin1 \
