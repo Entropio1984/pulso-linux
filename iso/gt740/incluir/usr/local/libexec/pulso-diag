@@ -1,0 +1,96 @@
+#!/bin/sh
+# Guarda el estado del video en una memoria USB con la etiqueta
+# PULSO-DIAG, para poder leerlo aunque la pantalla quede en negro. Solo
+# monta esa etiqueta: no toca ningún otro disco. Si la memoria no está,
+# no guarda nada (y en el modo nouveau tampoco apaga el equipo).
+ETIQUETA=/dev/disk/by-label/PULSO-DIAG
+PUNTO=/run/pulso-diag
+MODO=$(sed -n 's/.*pulso\.video=\([a-z]*\).*/\1/p' /proc/cmdline)
+MODO=${MODO:-nvidia}
+CARPETA=$MODO-$(date +%Y%m%d-%H%M%S)
+
+avisar() {
+	echo "$*"
+	echo "pulso-diag: $*" > /dev/tty1
+}
+
+# Corre una orden con tiempo límite y anota cuál fue.
+ver() {
+	echo "### $*"
+	timeout -k 2 10 "$@" 2>&1
+	echo
+}
+
+estado() {
+	ver uname -a
+	ver cat /proc/cmdline
+	ver lspci -nnk
+	ver lsmod
+	ver sh -c 'ls -l /dev/dri /dev/fb* /dev/nvidia*'
+	ver sh -c 'grep . /sys/class/drm/*/status /sys/class/drm/*/modes'
+	ver sv status lightdm dbus NetworkManager
+	ver loginctl seat-status seat0
+	ver pgrep -a Xorg
+	ver pgrep -a xfce4-session
+}
+
+# Preguntas al controlador: si se colgó, pueden no volver; van al final.
+controlador() {
+	ver nvidia-smi
+	ver env DISPLAY=:0 XAUTHORITY=/home/anon/.Xauthority xrandr --verbose
+	ver env DISPLAY=:0 XAUTHORITY=/home/anon/.Xauthority glxinfo -B
+}
+
+guardar() {
+	[ -e "$ETIQUETA" ] || return 1
+	mkdir -p "$PUNTO"
+	mountpoint -q "$PUNTO" || mount "$ETIQUETA" "$PUNTO" || return 1
+	d=$PUNTO/$CARPETA
+	mkdir -p "$d"
+	dmesg > "$d/dmesg-$1.txt"
+	sync
+	estado > "$d/estado-$1.txt"
+	cp /var/log/Xorg.0.log "$d/Xorg-$1.log" 2>/dev/null
+	cp /var/log/lightdm/*.log "$d/" 2>/dev/null
+	sync
+	[ "$1" = antes ] || controlador > "$d/controlador-$1.txt"
+	sync
+	umount "$PUNTO"
+}
+
+guardado=no
+if [ "$MODO" = nouveau ]; then
+	# La memoria puede tardar unos segundos en aparecer.
+	i=0
+	while [ ! -e "$ETIQUETA" ] && [ "$i" -lt 15 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+	if guardar antes; then
+		avisar "estado guardado; en 5 s se carga nouveau (la pantalla puede quedar en negro)"
+	else
+		avisar "NO se encontró la memoria PULSO-DIAG: no se guardará nada"
+	fi
+	sleep 5
+	timeout -k 2 60 modprobe nouveau
+	sleep 3
+	guardar carga && guardado=si
+	: > /run/pulso-diag.listo
+fi
+
+for espera in 20 40 60; do
+	sleep "$espera"
+	if guardar "$(cut -d. -f1 /proc/uptime)s"; then
+		guardado=si
+		echo "guardado en $CARPETA"
+	fi
+done
+
+if [ "$MODO" = nouveau ] && [ "$guardado" = si ]; then
+	avisar "diagnóstico terminado; se apaga el equipo"
+	sleep 3
+	poweroff
+fi
+
+# runit reinicia lo que termina: queda esperando.
+exec sleep infinity

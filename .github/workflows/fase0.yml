@@ -21,6 +21,11 @@ on:
         description: 'Esquemas que se instalan, en JSON (por ejemplo ["luks"])'
         type: string
         default: '["ext4", "luks"]'
+      trabajo:
+        description: "Con reusar, qué se corre: la instalación o la ISO de la GT 740 (con el nvidia470 de aquella corrida)"
+        type: choice
+        options: [instalacion, iso-gt740]
+        default: instalacion
 
 # Sin cancelación automática: cada commit corre completo, porque los
 # trabajos largos (ISO, xbps-src) dan resultados útiles aunque llegue un
@@ -177,6 +182,68 @@ jobs:
           path: salida/void-packages/hostdir/binpkgs/
           retention-days: 7
 
+  iso-gt740:
+    name: ISO de prueba de la GT 740 (F0-14, ensayo en QEMU)
+    needs: nvidia470
+    if: ${{ !cancelled() && ((inputs.reusar && inputs.trabajo == 'iso-gt740') || needs.nvidia470.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco
+        run: bash ci/liberar-disco.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes-nvidia470
+          path: salida/void-packages/hostdir/binpkgs
+          run-id: ${{ inputs.reusar || github.run_id }}
+          github-token: ${{ inputs.reusar && github.token || '' }}
+      - name: Construir la ISO
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git kmod xz lzo dosfstools e2fsprogs squashfs-tools zstd util-linux dracut &&
+            bash iso/gt740/construir.sh'
+      - name: Subir la ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: iso-gt740
+          path: salida/iso-gt740/
+          retention-days: 14
+          compression-level: 0
+      - name: Instalar QEMU y activar KVM
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 imagemagick mtools dosfstools
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Arrancar cada entrada del menú
+        run: |
+          # salida/ la creó el contenedor (root); QEMU corre como el usuario del runner.
+          sudo chown -R "$(id -u):$(id -g)" salida
+          estado=0
+          for modo in nvidia vesa nouveau; do
+            python3 pruebas/fase0/f0-14-qemu.py --iso salida/iso-gt740/pulso-prueba-gt740-x86_64.iso \
+              --modo "$modo" --salida "salida/pruebas/f0-14-$modo" || estado=1
+          done
+          exit "$estado"
+      - name: Capturas en el registro
+        if: always()
+        run: |
+          for png in salida/pruebas/f0-14-*/*.png; do
+            [ -f "$png" ] || continue
+            echo "=== captura $(basename "$(dirname "$png")")-$(basename "$png" .png).jpg ==="
+            convert "$png" -resize '960x>' -quality 70 jpg:- | base64 -w 200
+            echo "=== fin de la captura ==="
+          done
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-gt740
+          path: salida/pruebas/
+
   calamares:
     name: Calamares con xbps-src (F0-2, primera parte)
     if: ${{ !inputs.reusar }}
@@ -217,7 +284,7 @@ jobs:
     needs: [iso, calamares]
     # Con "reusar", iso y calamares no corren y los artefactos salen de
     # aquella corrida.
-    if: ${{ !cancelled() && (inputs.reusar || (needs.iso.result == 'success' && needs.calamares.result == 'success')) }}
+    if: ${{ !cancelled() && ((inputs.reusar && inputs.trabajo != 'iso-gt740') || (needs.iso.result == 'success' && needs.calamares.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:

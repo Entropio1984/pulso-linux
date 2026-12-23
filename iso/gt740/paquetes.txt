@@ -1,0 +1,18 @@
+# Paquetes de la ISO de prueba de la GT 740 (F0-14). El kernel (linux-lts)
+# lo pide construir.sh con "-v". Sin oficina, navegador ni instalador:
+# solo lo que hace falta para ver si el video anda.
+
+## nvidia470 de Pulso, compilado con DKMS al armar la ISO
+linux-lts-headers nvidia470
+
+## Gráficos X11 (vesa y nouveau quedan de respaldo y para comparar)
+xorg-minimal xorg-video-drivers mesa-dri
+setxkbmap xrandr glxinfo dejavu-fonts-ttf
+lightdm lightdm-gtk-greeter
+
+## Escritorio
+xfce4 xfce4-whiskermenu-plugin xfce4-screenshooter
+
+## Sistema
+dbus elogind polkit NetworkManager network-manager-applet
+socklog-void chrony pciutils dosfstools
