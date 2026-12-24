@@ -244,8 +244,41 @@ grep -E '^GRUB_' /etc/default/grub
 # --- 6. Controlador con DKMS (un módulo de prueba) -----------------------------
 progreso 54 "Preparando el controlador de la tarjeta gráfica"
 paso "6. DKMS"
-falta=$(faltantes dkms linux-headers linux-lts-headers)
-[ -z "$falta" ] || con_latido 54 60 "Bajando lo necesario para compilar el controlador" -- xbps-install -y $falta
+# Void solo guarda la última versión de cada paquete. Si el espejo sacó un
+# kernel nuevo después de armarse la ISO, los encabezados que baja son del
+# nuevo y no sirven para el de la live ("Your kernel headers ... cannot be
+# found", corrida 51463425261: ISO con 6.18.70 y espejo con 6.18.71, a
+# minutos de diferencia). Los kernels se ponen primero en la versión del
+# espejo, con el mismo índice (el del paso 1) del que salen los encabezados.
+series() { xbps-query -l | awk '{print $2}' | sed -nE 's/^(linux[0-9]+\.[0-9]+)-[0-9].*/\1/p' | sort -u; }
+viejos=""
+for n in linux linux-lts $(series); do
+	tiene=$(xbps-query -p pkgver "$n" 2>/dev/null) || continue
+	hay=$(xbps-query -R -p pkgver "$n" 2>/dev/null) || continue
+	if [ -n "$hay" ] && [ "$tiene" != "$hay" ]; then
+		viejos="$viejos $n"
+		dato "kernel: la live trae $tiene y el espejo $hay"
+	fi
+done
+if [ -n "$viejos" ]; then
+	con_latido 54 57 "Actualizando el kernel" -- xbps-install -yu $viejos
+	# Los kernels de Void dejan sus archivos al actualizarse (preserve).
+	# vkpurge no borra el que está corriendo, que en una instalación de
+	# verdad es el de la live: el que sobra acá. Todavía no hay módulos DKMS
+	# ni GRUB, así que alcanza con quitar sus archivos.
+	for k in $(kernels); do
+		if ! xbps-query -o "/boot/vmlinuz-$k" 2>/dev/null | grep -q .; then
+			rm -rf "/usr/lib/modules/$k" "/boot/vmlinuz-$k" "/boot/config-$k" \
+				"/boot/System.map-$k" "/boot/initramfs-$k.img"
+			dato "kernel anterior quitado: $k"
+		fi
+	done
+else
+	dato "kernel: los de la live son los del espejo"
+fi
+# shellcheck disable=SC2046 # una palabra por paquete
+falta=$(faltantes dkms linux-headers linux-lts-headers $(series | sed 's/$/-headers/'))
+[ -z "$falta" ] || con_latido 57 60 "Bajando lo necesario para compilar el controlador" -- xbps-install -y $falta
 cp -R "$P/dkms/pulso-prueba-1.0" /usr/src/
 dkms add pulso-prueba/1.0
 avance=60

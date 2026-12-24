@@ -262,6 +262,8 @@ así:
   transacción**: `pulso-fixes --antes` solo anota qué paquetes agregar,
   y `pulso-updater` ejecuta
   `xbps-install -Su broadcom-wl-dkms linux-lts-headers`.
+  ⚠️ Corregido en la revisión 3.6 del plan: con nombres de paquetes, `-Su`
+  no actualiza el sistema y falla si alguno no está instalado.
 - `pulso-fixes --despues` **quita el precompilado** cuando el DKMS ya
   está compilado para el kernel en uso. Y `pulso-cleaner` lo quita
   **antes** de borrar su kernel con `vkpurge`. Si no, `vkpurge` borraría
