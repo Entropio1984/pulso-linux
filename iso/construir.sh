@@ -46,12 +46,16 @@ ln -sf /usr/share/alsa/alsa.conf.d/99-pipewire-default.conf "$INCLUIR/etc/alsa/c
 # void-mklive a partir de este archivo).
 mkdir -p "$INCLUIR/etc/lightdm"
 echo xfce > "$INCLUIR/etc/lightdm/.session"
+# void-mklive copia dueño y permisos: sin esto, /etc de la live queda del
+# usuario de la CI y con los permisos de mktemp.
+chown -R root:root "$INCLUIR"
+find "$INCLUIR" -type d -exec chmod 755 {} +
 
 SERVICIOS="dbus elogind polkitd lightdm NetworkManager chronyd zramen earlyoom socklog-unix nanoklogd"
 
 cd "$MK"
 inicio=$(date +%s)
-./mklive.sh \
+XBPS_INSTALL_CMD="$RAIZ/ci/xbps-install-reintento.sh" ./mklive.sh \
 	-a x86_64 \
 	-r "$VOID_ESPEJO/current" \
 	-k la-latin1 \

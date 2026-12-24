@@ -10,7 +10,7 @@ estado real de Void Linux y contra el código de Lázaro Linux.
   `alpine-desktop-setup` (PR #57), `lazaro-nubes`. El repositorio
   `pulso-linux` estaba vacío el 17-12-2026; la fase 0 empezó el
   19-12-2026 (PR 1).
-- **Estado:** fase 0 en curso (falta F0-14, la GT 740 real). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
+- **Estado:** fase 0 en curso (falta F0-14, la GT 740 real). Revisión 3.6 (23-12-2026): **la GT 740 real y la ISO que envejece** (sección 14). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
 
 ---
 
@@ -636,3 +636,28 @@ con un aviso). Lo que cambia en el plan:
   `bluetooth` con `must_exist: false`.
 - **Fase 1, `pulso-calamares`:** parche para los botones en inglés de la
   primera pantalla.
+
+## 14. Revisión 3.6: la GT 740 real y la ISO que envejece (23-12-2026)
+
+- **La live en la GT 740 (F0-14, en curso):** con nouveau y el kernel
+  6.18, la pantalla queda en negro (GK107, BIOS, HDMI). No se sabe por
+  qué. `iso/gt740/` es una ISO aparte con `linux-lts` y `nvidia470` para
+  probar el controlador y sacar el registro de nouveau.
+- **Modo seguro en BIOS:** sin controlador de video no hay `/dev/dri` ni
+  `/dev/fb0`, elogind no marca `seat0` como gráfico y LightDM espera para
+  siempre sin arrancar Xorg. El modo seguro necesita
+  `logind-check-graphical=false` y el controlador `vesa` (llega a XFCE en
+  QEMU). `nomodeset` no sirve en la live: `void-mklive` apaga LightDM.
+- **2.3, `--post-copia`, paso 6 (DKMS):** Void solo guarda la última
+  versión de cada paquete. Si el espejo saca un kernel nuevo después de
+  armada la ISO, sus encabezados no sirven para el kernel de la live y
+  DKMS falla (corrida 51463425261: 6.18.70 en la ISO, 6.18.71 en el
+  espejo). Antes de bajar encabezados hay que poner los kernels en la
+  versión del espejo y quitar los de la live. `vkpurge` no los quita: en
+  una instalación de verdad son el kernel que está corriendo. Para una
+  ISO de meses esto pasa **siempre**, y en Kepler deja el equipo sin
+  video.
+- **Notas 3.1, `xbps-install -Su paquete…`:** con nombres, xbps actualiza
+  solo esos paquetes, no el sistema, y corta si alguno no está instalado
+  (`bin/xbps-install/main.c`). El actualizador no puede agregar un DKMS
+  nuevo en la misma orden que `-Su`; el orden se decide en la fase 1.

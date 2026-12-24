@@ -1,0 +1,50 @@
+UI vesamenu.c32
+PROMPT 0
+TIMEOUT 300
+ONTIMEOUT nvidia
+
+MENU TITLE Pulso Linux: prueba de la GT 740 (F0-14)
+MENU TABMSG Enter arranca; Tab edita la entrada
+MENU AUTOBOOT Arranca la primera en # segundo{,s}...
+MENU BACKGROUND @@SPLASHIMAGE@@
+MENU WIDTH 78
+MENU MARGIN 1
+MENU ROWS 12
+MENU VSHIFT 2
+MENU TIMEOUTROW 13
+MENU TABMSGROW 14
+MENU CMDLINEROW 16
+MENU HELPMSGROW 20
+MENU HELPMSGENDROW 34
+
+MENU COLOR title        * #FF5255FF *
+MENU COLOR border       * #00000000 #00000000 none
+MENU COLOR sel          * #ffffffff #FF5255FF *
+
+LABEL nvidia
+MENU LABEL ^1. NVIDIA 470 (@@KERNVER@@)
+KERNEL /boot/vmlinuz
+APPEND initrd=/boot/initrd root=live:CDLABEL=VOID_LIVE init=/sbin/init ro rd.luks=0 rd.md=0 rd.dm=0 loglevel=4 vconsole.unicode=1 vconsole.keymap=@@KEYMAP@@ locale.LANG=@@LOCALE@@ @@BOOT_CMDLINE@@ module_blacklist=nouveau pulso.video=nvidia
+
+LABEL vesa
+MENU LABEL ^2. Video basico (VESA), sin NVIDIA ni nouveau
+KERNEL /boot/vmlinuz
+APPEND initrd=/boot/initrd root=live:CDLABEL=VOID_LIVE init=/sbin/init ro rd.luks=0 rd.md=0 rd.dm=0 loglevel=4 vconsole.unicode=1 vconsole.keymap=@@KEYMAP@@ locale.LANG=@@LOCALE@@ @@BOOT_CMDLINE@@ module_blacklist=nouveau,nvidia,nvidia_modeset,nvidia_drm,nvidia_uvm,bochs pulso.video=vesa
+
+LABEL nouveau
+MENU LABEL ^3. Diagnostico de nouveau (se apaga solo)
+KERNEL /boot/vmlinuz
+APPEND initrd=/boot/initrd root=live:CDLABEL=VOID_LIVE init=/sbin/init ro rd.luks=0 rd.md=0 rd.dm=0 loglevel=4 vconsole.unicode=1 vconsole.keymap=@@KEYMAP@@ locale.LANG=@@LOCALE@@ @@BOOT_CMDLINE@@ module_blacklist=nvidia,nvidia_modeset,nvidia_drm,nvidia_uvm pulso.video=nouveau
+
+LABEL consola
+MENU LABEL ^4. Solo consola
+KERNEL /boot/vmlinuz
+APPEND initrd=/boot/initrd root=live:CDLABEL=VOID_LIVE init=/sbin/init ro rd.luks=0 rd.md=0 rd.dm=0 loglevel=4 vconsole.unicode=1 vconsole.keymap=@@KEYMAP@@ locale.LANG=@@LOCALE@@ @@BOOT_CMDLINE@@ nomodeset module_blacklist=nouveau,nvidia,nvidia_modeset,nvidia_drm,nvidia_uvm pulso.video=consola
+
+LABEL reboot
+MENU LABEL Re^iniciar
+COM32 reboot.c32
+
+LABEL poweroff
+MENU LABEL ^Apagar
+COM32 poweroff.c32
