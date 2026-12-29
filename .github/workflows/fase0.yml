@@ -212,20 +212,29 @@ jobs:
       - name: Instalar QEMU y activar KVM
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 imagemagick mtools dosfstools
+          sudo apt-get install -y -q --no-install-recommends \
+            qemu-system-x86 ovmf imagemagick mtools dosfstools grub-common grub-pc-bin xorriso
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Arrancar cada entrada del menú
+      - name: Arrancar la ISO en QEMU
         run: |
           # salida/ la creó el contenedor (root); QEMU corre como el usuario del runner.
           sudo chown -R "$(id -u):$(id -g)" salida
-          estado=0
-          for modo in nvidia vesa nouveau; do
-            python3 pruebas/fase0/f0-14-qemu.py --iso salida/iso-gt740/pulso-prueba-gt740-x86_64.iso \
-              --modo "$modo" --salida "salida/pruebas/f0-14-$modo" || estado=1
+          # De a tres: cada máquina virtual usa 2,5 GiB.
+          printf '%s\n' confirmar sin-confirmar vuelta ventoy-vuelta ventoy-sin-nvidia basico |
+            xargs -P 3 -I CASO sh -c '
+              mkdir -p salida/pruebas/f0-14-CASO
+              python3 pruebas/fase0/f0-14-qemu.py --iso salida/iso-gt740/pulso-prueba-gt740-x86_64.iso \
+                --caso CASO --salida salida/pruebas/f0-14-CASO > salida/pruebas/f0-14-CASO/registro.txt 2>&1' ||
+            estado=1
+          for r in salida/pruebas/f0-14-*/registro.txt; do
+            echo "::group::$(basename "$(dirname "$r")")"
+            cat "$r"
+            echo "::endgroup::"
           done
-          exit "$estado"
+          grep -h -E '^(NO )?PASA:' salida/pruebas/f0-14-*/registro.txt
+          exit "${estado:-0}"
       - name: Capturas en el registro
         if: always()
         run: |

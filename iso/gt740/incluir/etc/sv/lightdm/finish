@@ -1,0 +1,6 @@
+#!/bin/sh
+# runsv lo corre cada vez que LightDM termina. pulso-video cuenta estas
+# líneas. Si salió sin llegar a arrancar Xorg (dbus todavía no estaba),
+# no cuenta: el registro de Xorg es más viejo que este intento.
+[ /var/log/lightdm/x-0.log -nt /run/pulso-video/inicio ] || exit 0
+date '+%T' >> /run/pulso-video/caidas

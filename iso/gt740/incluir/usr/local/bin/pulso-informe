@@ -1,0 +1,124 @@
+#!/bin/sh
+# Lo que hace falta saber de esta prueba, en una pantalla que quepa en
+# una foto.
+#   --ventana  abre la terminal con el informe (lo usa el autoarranque)
+#   --consola  lo escribe y termina (pulso-video, si no hay video básico)
+#   --dibuja   solo dice qué controlador dibuja la pantalla
+#
+# PULSO_* reemplaza las rutas en las pruebas.
+ESTADO=${PULSO_ESTADO:-/run/pulso-video}
+REGISTRO=${PULSO_REGISTRO:-/var/log/pulso-video}
+CMDLINE=${PULSO_CMDLINE:-/proc/cmdline}
+XLOG=${PULSO_XLOG:-/var/log/Xorg.0.log}
+SYS=${PULSO_SYS:-/sys}
+MODO=$(sed -n 's/.*pulso\.video=\([a-z]*\).*/\1/p' "$CMDLINE")
+MODO=${MODO:-nvidia}
+
+fila() { printf ' %-12s %s\n' "$1" "$2"; }
+
+# El último que escribió en el registro de Xorg con el número de la
+# pantalla: NVIDIA(0), VESA(0), FBDEV(0)...
+dibuja() {
+	grep -oE '(NVIDIA|VESA|FBDEV|modeset)\(0\)' "$XLOG" 2>/dev/null | tail -n 1 | cut -d'(' -f1
+}
+
+arranque() {
+	[ -d "$SYS/firmware/efi" ] && printf UEFI || printf BIOS
+	if [ -r "$SYS/class/graphics/fb0/virtual_size" ]; then
+		printf ', framebuffer de %s\n' "$(tr , x < "$SYS/class/graphics/fb0/virtual_size")"
+	else
+		printf ', sin framebuffer\n'
+	fi
+}
+
+informe() { # ventana|consola
+	quien=$(dibuja)
+	echo
+	if [ "$1" = consola ]; then
+		echo " SIN VIDEO: tampoco arrancó el video básico"
+	elif [ -e "$ESTADO/basico" ]; then
+		echo " VOLVIÓ AL VIDEO BÁSICO (dibuja ${quien:-?})"
+	elif [ "$MODO" = basico ]; then
+		echo " VIDEO BÁSICO (dibuja ${quien:-?})"
+	elif [ "$quien" = NVIDIA ]; then
+		echo " NVIDIA DIBUJA LA PANTALLA"
+	else
+		echo " NVIDIA NO DIBUJA LA PANTALLA (dibuja ${quien:-?})"
+	fi
+	echo
+	fila Entrada "$MODO"
+	fila Arranque "$(arranque)"
+	fila Tarjeta "$(lspci 2>/dev/null | sed -n 's/.*VGA compatible controller: //p' | head -n 1)"
+	fila Kernel "$(uname -r)"
+	if [ -r "$SYS/module/nvidia/version" ]; then
+		fila NVIDIA "$(cat "$SYS/module/nvidia/version")"
+	else
+		fila NVIDIA "sin cargar"
+	fi
+	if [ "$1" != consola ]; then
+		xrandr --current 2>/dev/null | awk '
+			/ connected/ { salida = $1 }
+			/\*/ {
+				for (i = 2; i <= NF; i++)
+					if ($i ~ /\*/) { hz = $i; gsub(/[*+]/, "", hz) }
+				printf " %-12s %s a %s Hz en %s\n", "Pantalla", $1, hz, salida
+			}'
+		glxinfo -B 2>/dev/null | sed -n \
+			-e 's/^OpenGL renderer string: / OpenGL       /p' \
+			-e 's/^OpenGL core profile version string: /              /p'
+	fi
+	if [ "$quien" = VESA ]; then
+		# Los que la BIOS de la tarjeta ofrece con este color ("*Mode").
+		fila "Modos VESA" "$(sed -n 's/.*\*Mode: [0-9a-f]* (\([0-9]*x[0-9]*\)).*/\1/p' "$XLOG" |
+			sort -t x -k1n -k2n -u | tr '\n' ' ')"
+	fi
+	echo
+	[ ! -s "$REGISTRO/motivo.txt" ] || fila Motivo "$(cat "$REGISTRO/motivo.txt")"
+	if [ -s "$REGISTRO/detalle.txt" ]; then
+		sed 's/^/ /' "$REGISTRO/detalle.txt"
+		echo
+	fi
+}
+
+case $1 in
+	--dibuja)
+		dibuja
+		exit 0
+		;;
+	--consola)
+		informe consola
+		echo " Toma una foto de esta pantalla y mándala."
+		exit 0
+		;;
+	--ventana)
+		# A 640x480 no caben todas las líneas con letra grande.
+		alto=$(xrandr --current 2>/dev/null | awk '/\*/ { sub(/.*x/, "", $1); print $1 + 0; exit }')
+		letra=13
+		[ "${alto:-0}" -ge 900 ] || letra=9
+		exec xfce4-terminal --disable-server --maximize --hide-menubar \
+			"--font=Monospace $letra" "--title=Prueba de la GT 740" -x "$0"
+		;;
+esac
+
+i=0
+while [ ! -e "$ESTADO/listo" ] && [ "$i" -lt 20 ]; do
+	sleep 1
+	i=$((i + 1))
+done
+sufijo=
+[ ! -e "$ESTADO/basico" ] || sufijo=-volvio
+# El archivo es para la CI y la memoria PULSO-DIAG.
+informe ventana | tee "/tmp/pulso-informe-$MODO$sufijo.txt"
+echo " Toma una foto de esta ventana y mándala."
+if [ -s "$ESTADO/pedir" ]; then
+	echo
+	echo " Si no tocas nada, en $(cat "$ESTADO/pedir") segundos vuelve solo al video básico."
+	echo " Es parte de la prueba: déjalo volver y toma otra foto."
+	echo " Para quedarte con NVIDIA, pulsa ENTER."
+	# Si la ventana se cierra, read falla y no se confirma nada.
+	if read -r _; then
+		echo si > "$ESTADO/confirmado"
+		echo " Confirmado: sigue con NVIDIA."
+	fi
+fi
+exec sleep infinity

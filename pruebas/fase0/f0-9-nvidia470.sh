@@ -1,5 +1,5 @@
 #!/bin/bash
-# F0-9 y F0-10: el nvidia470 de Pulso (revision=100, parches de Lázaro)
+# F0-9 y F0-10: el nvidia470 de Pulso (revision >= 100, parches de Lázaro)
 # reemplaza al de Void, incluido -libs-32bit, gracias a 00-pulso.conf;
 # su módulo compila con DKMS para cada kernel de NVIDIA470_KERNELS; y los
 # controladores 470 y 580 pasan el control de ABI del Xorg de Void.
@@ -20,6 +20,7 @@ iniciar_prueba f0-9
 
 BIN=$RAIZ/salida/void-packages/hostdir/binpkgs
 NV=470.256.02
+REV=$(sed -n 's/^revision=//p' "$RAIZ/srcpkgs/nvidia470/template")
 # Los seis paquetes que salen de la plantilla. nvidia470-opencl no lo
 # arrastra nada: se pide aparte.
 PAQS="nvidia470 nvidia470-libs nvidia470-gtklibs nvidia470-dkms nvidia470-opencl nvidia470-libs-32bit"
@@ -75,10 +76,10 @@ xbps-query -L
 # shellcheck disable=SC2086
 plan=$(xbps-install -n $PEDIDOS)
 echo "$plan"
-malos=$(echo "$plan" | awk '$1 ~ /^nvidia470/ && ($1 !~ /_100$/ || $4 !~ /binpkgs/)')
+malos=$(echo "$plan" | awk -v fin="_$REV\$" '$1 ~ /^nvidia470/ && ($1 !~ fin || $4 !~ /binpkgs/)')
 cuantos=$(echo "$plan" | awk '$1 ~ /^nvidia470/' | wc -l)
 if [ "$cuantos" -eq "$NPAQS" ] && [ -z "$malos" ]; then
-	pasa "instalación nueva: los $cuantos paquetes nvidia470* salen del repositorio de Pulso con revision=100"
+	pasa "instalación nueva: los $cuantos paquetes nvidia470* salen del repositorio de Pulso con revision=$REV"
 else
 	falla "instalación nueva: $cuantos de $NPAQS paquetes nvidia470* en el plan; fuera de lo esperado: ${malos:-ninguno}"
 fi
@@ -105,10 +106,10 @@ xbps-install -nu
 if xbps-install -yu > /tmp/f0-9-cambio.txt 2>&1; then
 	cat /tmp/f0-9-cambio.txt
 	echo "--- después de activar 00-pulso.conf y actualizar:"; versiones_instaladas | tee /tmp/f0-9-vers.txt
-	if ! grep -v "_100$" /tmp/f0-9-vers.txt | grep . >/dev/null; then
+	if ! grep -v "_$REV\$" /tmp/f0-9-vers.txt | grep . >/dev/null; then
 		pasa "reemplazo: xbps-install -u cambió los $NPAQS paquetes de Void por los de Pulso (incluido -libs-32bit), sin choques"
 	else
-		falla "reemplazo: quedaron paquetes sin revision=100: $(grep -v '_100$' /tmp/f0-9-vers.txt | tr '\n' ' ')"
+		falla "reemplazo: quedaron paquetes sin revision=$REV: $(grep -v "_$REV\$" /tmp/f0-9-vers.txt | tr '\n' ' ')"
 	fi
 else
 	cat /tmp/f0-9-cambio.txt
@@ -175,6 +176,13 @@ for kver in $kvers; do
 	for ko in /usr/lib/modules/"$kver"/kernel/drivers/video/nvidia.ko*; do
 		[ -e "$ko" ] && dato "kernel $kver: vermagic de nvidia.ko = $(modinfo -F vermagic "$ko")"
 	done
+	# El parche del 470 para 6.12 o más nuevo exige modeset=1: con 0,
+	# nvidia-drm no registra la tarjeta y Xorg no elige "nvidia" (F0-14).
+	parm=$(modinfo -k "$kver" -F parm nvidia-drm 2>&1)
+	case $parm in
+		*"1 = enable (default)"*) pasa "kernel $kver: nvidia-drm trae modeset=1 de fábrica" ;;
+		*) falla "kernel $kver: nvidia-drm no trae modeset=1: $parm" ;;
+	esac
 done
 
 # --- 4. ABI de Xorg (F0-10): 470 instalado; 580 descargado sin instalar.

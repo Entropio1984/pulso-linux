@@ -1,0 +1,144 @@
+#!/bin/sh
+# Vuelta atrás al video básico, el ensayo del vigilante del plan (cambio
+# 38). Si con NVIDIA no aparece el escritorio, o aparece pero nadie
+# confirma que se ve, quita el controlador y arranca LightDM otra vez con
+# lo que haya: vesa, o el framebuffer si lo dejó el firmware o GRUB.
+#
+# Lo que pasó queda en /var/log/pulso-video. pulso-informe lo muestra en
+# una ventana al abrir el escritorio; si tampoco hay video básico, sale
+# en la consola de texto. Así el motivo siempre queda a la vista.
+#
+# En /run/pulso-video:
+#   caidas      una línea por cada vez que LightDM terminó (su "finish")
+#   listo       ya se sabe cómo salió: pulso-informe puede mostrarlo
+#   pedir       segundos que hay para confirmar la imagen
+#   confirmado  lo escribe pulso-informe cuando alguien pulsa Enter
+#   basico      existe desde que se volvió al video básico
+#
+# PULSO_* reemplaza las rutas en las pruebas.
+ESTADO=${PULSO_ESTADO:-/run/pulso-video}
+REGISTRO=${PULSO_REGISTRO:-/var/log/pulso-video}
+CMDLINE=${PULSO_CMDLINE:-/proc/cmdline}
+CONSOLA=${PULSO_CONSOLA:-/dev/tty1}
+XLOG=${PULSO_XLOG:-/var/log/Xorg.0.log}
+SYS=${PULSO_SYS:-/sys}
+INFORME=${PULSO_INFORME:-/usr/local/bin/pulso-informe}
+MODO=$(sed -n 's/.*pulso\.video=\([a-z]*\).*/\1/p' "$CMDLINE")
+MODO=${MODO:-nvidia}
+
+decir() {
+	echo "$*"
+	echo "pulso-video: $*" > "$CONSOLA"
+}
+
+# 0: apareció el escritorio; 1: LightDM cayó tres veces; 2: no apareció.
+esperar_escritorio() { # SEGUNDOS
+	i=0
+	while [ "$i" -lt "$1" ]; do
+		! pgrep -x xfce4-session > /dev/null || return 0
+		[ "$(wc -l < "$ESTADO/caidas")" -lt 3 ] || return 1
+		sleep 1
+		i=$((i + 1))
+	done
+	return 2
+}
+
+esperar_confirmacion() { # SEGUNDOS
+	i=0
+	while [ "$i" -lt "$1" ]; do
+		[ ! -s "$ESTADO/confirmado" ] || return 0
+		sleep 1
+		i=$((i + 1))
+	done
+	return 1
+}
+
+errores_xorg() { # REGISTRO DE XORG
+	sed -n 's/^\[[^]]*\] *(EE) *//p' "$1" 2>/dev/null |
+		grep '[a-z]' |
+		grep -vE '^(Please|at http|for help|Server terminated|Fatal server)' |
+		head -n 4 | cut -c1-150
+}
+
+# Lo que dijeron Xorg y el kernel sobre NVIDIA, en pocas líneas: tiene
+# que caber en una foto. Al lado quedan los registros completos.
+anotar() {
+	cp "$XLOG" "$REGISTRO/Xorg-nvidia.log" 2>/dev/null
+	dmesg > "$REGISTRO/dmesg-nvidia.txt"
+	{
+		errores_xorg "$REGISTRO/Xorg-nvidia.log" | sed 's/^/Xorg: /'
+		sed 's/^\[[^]]*\] *([^)]*) *//' "$REGISTRO/Xorg-nvidia.log" 2>/dev/null |
+			grep -E '^NVIDIA\([^)]*\): .*(: connected|EDID|etting mode|irtual screen size|No enabled display|No valid modes)' |
+			head -n 4 | sed 's/^/Xorg: /'
+		sed 's/^\[[^]]*\] *//' "$REGISTRO/dmesg-nvidia.txt" |
+			grep -E '^(nvidia|NVRM|\[drm)|nv-hotplug' |
+			grep -vE 'taint|oading NVIDIA|Nvlink|vgaarb' |
+			tail -n 4 | sed 's/^/Kernel: /'
+	} | cut -c1-150 > "$REGISTRO/detalle.txt"
+}
+
+volver() { # MOTIVO
+	decir "$1. Se vuelve al video básico"
+	rm -f "$ESTADO/listo" "$ESTADO/pedir"
+	sv -w 20 down lightdm
+	for p in Xorg xfce4-session; do
+		! pkill -x "$p" || sleep 2
+		! pkill -KILL -x "$p" || sleep 1
+	done
+	anotar
+	echo "$1" > "$REGISTRO/motivo.txt"
+	# Algo puede tenerlo abierto un momento (nvidia-smi de pulso-diag).
+	i=0
+	while [ -d "$SYS/module/nvidia" ] && [ "$i" -lt 10 ]; do
+		modprobe -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>&1
+		sleep 1
+		i=$((i + 1))
+	done
+	if [ -d "$SYS/module/nvidia" ]; then
+		decir "el módulo de NVIDIA sigue en uso"
+		echo "Kernel: no se pudo quitar el módulo de NVIDIA" >> "$REGISTRO/detalle.txt"
+	fi
+	: > "$ESTADO/basico"
+	: > "$ESTADO/caidas"
+	: > "$ESTADO/listo"
+	sv up lightdm
+	esperar_escritorio 90 && return
+	sv -w 20 down lightdm
+	cp "$XLOG" "$REGISTRO/Xorg-basico.log" 2>/dev/null
+	errores_xorg "$XLOG" | sed 's/^/Xorg básico: /' >> "$REGISTRO/detalle.txt"
+	chvt 1
+	"$INFORME" --consola > "$CONSOLA" 2>&1
+}
+
+# El escritorio abrió: falta saber si lo dibuja NVIDIA y si se ve.
+revisar() {
+	anotar
+	# En QEMU no hay una NVIDIA: la CI fija la espera desde afuera
+	# (-fw_cfg name=opt/pulso/espera) y se pide confirmar igual.
+	espera=$(cat "$SYS/firmware/qemu_fw_cfg/by_name/opt/pulso/espera/raw" 2>/dev/null)
+	if [ -z "$espera" ] && [ "$("$INFORME" --dibuja)" != NVIDIA ]; then
+		echo "El escritorio abrió, pero no lo dibuja NVIDIA" > "$REGISTRO/motivo.txt"
+		return
+	fi
+	echo "${espera:=120}" > "$ESTADO/pedir"
+	: > "$ESTADO/listo"
+	esperar_confirmacion "$espera" || volver "Nadie confirmó la imagen a tiempo"
+}
+
+mkdir -p "$ESTADO" "$REGISTRO"
+: >> "$ESTADO/caidas"
+: >> "$ESTADO/confirmado"
+chmod 666 "$ESTADO/confirmado"
+
+if [ "$MODO" = nvidia ] || [ "$MODO" = vuelta ]; then
+	esperar_escritorio 90
+	case $? in
+		0) revisar ;;
+		1) volver "Xorg no arrancó: LightDM cayó tres veces" ;;
+		2) volver "El escritorio no apareció en 90 segundos" ;;
+	esac
+fi
+: > "$ESTADO/listo"
+
+# runit reinicia lo que termina: queda esperando.
+exec sleep infinity

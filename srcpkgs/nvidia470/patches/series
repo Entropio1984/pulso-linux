@@ -18,4 +18,5 @@ kernel-6.12.patch
 18-nvidia-470xx-fix-linux-7.4.patch
 19-nvidia-470xx-fix-clang.patch
 20-disable-objtool-override.patch
+21-enable-drm-modeset-by-default.patch
 22-nvidia-470xx-fix-linux-6.15-followup.patch
