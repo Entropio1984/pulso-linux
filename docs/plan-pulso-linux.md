@@ -10,7 +10,7 @@ estado real de Void Linux y contra el código de Lázaro Linux.
   `alpine-desktop-setup` (PR #57), `lazaro-nubes`. El repositorio
   `pulso-linux` estaba vacío el 17-12-2026; la fase 0 empezó el
   19-12-2026 (PR 1).
-- **Estado:** fase 0 en curso (falta F0-14, la GT 740 real). Revisión 3.6 (23-12-2026): **la GT 740 real y la ISO que envejece** (sección 14). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
+- **Estado:** fase 0 en curso (falta F0-14, la GT 740 real). Revisión 3.7 (29-12-2026): **el 470 exige `modeset=1` desde Linux 6.12** (sección 15). Revisión 3.6 (23-12-2026): **la GT 740 real y la ISO que envejece** (sección 14). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
 
 ---
 
@@ -107,13 +107,13 @@ La tabla de la especificación está desactualizada. Lo que hay hoy en Void:
 | 29 | Maxwell/Pascal/Volta: "`nvidia` o rama heredada" | **[error]** Tienen que ir con `nvidia580`. `nvidia` (620) usa solo el módulo abierto, que no las soporta. | Plantilla `nvidia`: `vcopy "kernel-open/*"`. NVIDIA confirmó que la 580 es la última rama para Maxwell, Pascal y Volta. |
 | 30 | Turing+: "`nvidia` o módulo abierto según la rama" | Simplificar: `nvidia` + `nvidia-libs-32bit` (en Void ya es el módulo abierto). | |
 | 31 | Kepler: `nvidia470` "si la CPU no tiene conflicto IBT; si no, `nouveau`" | **[mejora]** Con CPU Intel con IBT, arrancar con **`ibt=off`** en vez de caer a `nouveau` (que cuelga una GT 740). **Solo cuando coinciden CPU con IBT y `nvidia470`**, nunca como parámetro general, y queda **registrado y visible en `pulso-diag`** (rev. 3). | El kernel de Void trae `X86_KERNEL_IBT=y`. Es una protección que se apaga: tiene que ser una excepción auditable. |
-| 32 | Kepler con "kernel LTS" | **[corregido en rev. 2 y 3]** El `nvidia470` de Void solo trae parches hasta el kernel 6.12. Pulso mantiene un `nvidia470` con los parches de Lázaro (que llegan al 7.4) y los equipos Kepler siguen con el meta **`linux-lts`**, sin fijar serie. **Empaquetado:** mismos nombres que Void (`nvidia470`, `-libs`, `-dkms`, `-gtklibs`, `-opencl`, `-libs-32bit`), el repositorio de Pulso **antes** que los de Void en `/etc/xbps.d/` y, como segunda defensa, **revisión alta** (`revision=100` en adelante). **Protección de los equipos ya instalados:** la CI compila contra cada kernel nuevo y bloquea publicaciones; si Void cambia `linux-lts` de serie antes de que el parche esté listo, `pulso-fixes --antes` pone `xbps-pkgdb -m hold linux-lts` **solo en equipos con `nvidia470`**, y lo quita cuando llega el paquete compatible. La serie retenida sigue recibiendo sus correcciones, porque es otro paquete (`linux6.12`). | Por defecto xbps toma el paquete **del primer repositorio que lo tenga**, sin mirar versiones (`bestmatching=false`; verificado en `lib/rpool.c` de xbps): el orden basta. La revisión alta cubre a quien active `bestmatching`. La CI protege la ISO, no a los equipos que actualizan desde Void: por eso el *hold*. |
+| 32 | Kepler con "kernel LTS" | **[corregido en rev. 2 y 3]** El `nvidia470` de Void solo trae parches hasta el kernel 6.12. Pulso mantiene un `nvidia470` con los parches de Lázaro (que llegan al 7.4) y los equipos Kepler siguen con el meta **`linux-lts`**, sin fijar serie. **Empaquetado:** mismos nombres que Void (`nvidia470`, `-libs`, `-dkms`, `-gtklibs`, `-opencl`, `-libs-32bit`), el repositorio de Pulso **antes** que los de Void en `/etc/xbps.d/` y, como segunda defensa, **revisión alta** (`revision=100` en adelante). El parche 21 (`nvidia-drm.modeset=1` de fábrica) es obligatorio desde Linux 6.12 (rev. 3.7, sección 15). **Protección de los equipos ya instalados:** la CI compila contra cada kernel nuevo y bloquea publicaciones; si Void cambia `linux-lts` de serie antes de que el parche esté listo, `pulso-fixes --antes` pone `xbps-pkgdb -m hold linux-lts` **solo en equipos con `nvidia470`**, y lo quita cuando llega el paquete compatible. La serie retenida sigue recibiendo sus correcciones, porque es otro paquete (`linux6.12`). | Por defecto xbps toma el paquete **del primer repositorio que lo tenga**, sin mirar versiones (`bestmatching=false`; verificado en `lib/rpool.c` de xbps): el orden basta. La revisión alta cubre a quien active `bestmatching`. La CI protege la ISO, no a los equipos que actualizan desde Void: por eso el *hold*. |
 | 33 | Fermi y anteriores | **[falta]** **Política del proyecto:** Fermi y anteriores quedan **sin controlador propietario en la versión 1** (aunque Void tenga `nvidia390`): `nouveau` o modo gráfico seguro (rev. 3). | `nvidia390` está abandonado por NVIDIA y no tiene Vulkan. |
 | 34 | Detección "Turing / Maxwell / Kepler" por nombre comercial | **[mejora]** Detectar **por ID PCI**, con las listas de chips soportados que publica NVIDIA en cada versión del controlador. Los nombres engañan: la GTX 750 es Maxwell y la GTX 760 es Kepler. Lázaro ya tiene esa clasificación en `lazaro-graficas` y `lazaro-nvidia`. | |
 | 35 | Optimus: "PRIME render offload de serie" | **[mejora]** Los paquetes de Void ya traen `prime-run`. Agregar **ahorro de energía RTD3** (`NVreg_DynamicPowerManagement=0x02`) en Turing en adelante. En portátiles Kepler/Maxwell (sin RTD3) ofrecer el modo de Lázaro que **apaga la NVIDIA** y deja la integrada (`desktop-postinstall.sh`, bloque 16). | Sin RTD3 la NVIDIA queda encendida y la batería dura la mitad. |
-| 36 | Wayland: `nvidia-drm.modeset=1` | **[mejora]** También `nvidia-drm.fbdev=1`, y los ganchos de suspensión que trae el paquete (`nvidia-suspend`, `nvidia-resume`) conectados a `elogind`, con `NVreg_PreserveVideoMemoryAllocations=1`. Kepler: **solo Xorg**. | Sin los ganchos, al volver de suspender la pantalla queda corrupta o negra. |
+| 36 | Wayland: `nvidia-drm.modeset=1` | **[mejora]** También `nvidia-drm.fbdev=1`, y los ganchos de suspensión que trae el paquete (`nvidia-suspend`, `nvidia-resume`) conectados a `elogind`, con `NVreg_PreserveVideoMemoryAllocations=1`. Kepler: **solo Xorg**, también con `modeset=1` (rev. 3.7) y sin `fbdev`, que la 470 no tiene. | Sin los ganchos, al volver de suspender la pantalla queda corrupta o negra. |
 | 37 | `nvidia-vaapi-driver` para todas | **[error]** Solo con `nvidia`/`nvidia580` (no 470), y Firefox necesita su ajuste propio. | |
-| 38 | `pulso-nvidia-watchdog` que revierte tras N fallos | **[corregido en rev. 2 y 3]** Primero **prevenir**. Orden real de los ganchos de Void en `/etc/kernel.d/post-install/`: `10-dkms`, `20-initramfs`, `50-grub`. El gancho de Pulso va después, como **`60-pulso-kernel`**: si `10-dkms` compiló el módulo, programa el arranque de prueba con `grub-reboot`; si no, deja el kernel anterior y avisa con el botón Reparar. **Vuelta atrás según la tarjeta** (rev. 3): el vigilante consulta la generación de la GPU y cae a `nouveau` solo donde es seguro; en Kepler y en las tarjetas marcadas como inseguras, al **modo gráfico seguro** (`simpledrm`/VESA). | `nouveau` cuelga una GT 740 (pruebas de Lázaro). |
+| 38 | `pulso-nvidia-watchdog` que revierte tras N fallos | **[corregido en rev. 2 y 3]** Primero **prevenir**. Orden real de los ganchos de Void en `/etc/kernel.d/post-install/`: `10-dkms`, `20-initramfs`, `50-grub`. El gancho de Pulso va después, como **`60-pulso-kernel`**: si `10-dkms` compiló el módulo, programa el arranque de prueba con `grub-reboot`; si no, deja el kernel anterior y avisa con el botón Reparar. **Vuelta atrás según la tarjeta** (rev. 3): el vigilante consulta la generación de la GPU y cae a `nouveau` solo donde es seguro; en Kepler y en las tarjetas marcadas como inseguras, al **modo gráfico seguro** (`simpledrm`/VESA). Condiciones para volver, ensayadas en la ISO de la GT 740: sección 15 (rev. 3.7). | `nouveau` cuelga una GT 740 (pruebas de Lázaro). |
 | 39 | `pulso-nvidia` "mucho más simple que en Alpine (sin sysroot)" | Correcto. Desaparecen `construir-raiz.sh`, `lazaro-actualizar-raiz` y los parches de Debian del sysroot. Lo que se reutiliza: la tabla de decisión, `secure_boot`, el candado, la ventana y la vuelta a `nouveau`. | |
 
 ### 1.5 Perfilado de hardware (sección 4)
@@ -535,9 +535,11 @@ de Pulso (GIF de 3 s, en `/mnt/project-files/pulso/marca/plymouth-base.gif`).
   Lázaro no cifra discos.
 - Sin Plymouth en el modo gráfico seguro ni en la consola serie
   (`plymouth.ignore-serial-consoles`, como Lázaro).
-- Kepler: con `nvidia470` sin `nvidia-drm.modeset=1` (el parche 21 de
-  Lázaro quedó fuera) no hay KMS de NVIDIA y Plymouth usa el framebuffer
-  del firmware. Se mira con la GT 740 (F0-14).
+- Kepler: **[corregido en rev. 3.7]** `nvidia470` trae
+  `nvidia-drm.modeset=1` de fábrica, pero la 470 no tiene `fbdev`: en el
+  initramfs Plymouth usa el framebuffer del firmware o de GRUB. Falta
+  ver en la GT 740 si aguanta el cambio cuando carga `nvidia-drm`
+  (fase 1).
 
 **Diseño del tema `pulso`** (fase 1):
 
@@ -661,3 +663,37 @@ con un aviso). Lo que cambia en el plan:
   solo esos paquetes, no el sistema, y corta si alguno no está instalado
   (`bin/xbps-install/main.c`). El actualizador no puede agregar un DKMS
   nuevo en la misma orden que `-Su`; el orden se decide en la fase 1.
+
+## 15. Revisión 3.7: el 470 exige `modeset=1` desde Linux 6.12 (29-12-2026)
+
+Julián probó `iso/gt740/` en el equipo real: la entrada NVIDIA quedó en
+negro desde Ventoy normal y en XFCE a 640x480 desde Ventoy en modo
+grub2; la de VESA llegó a XFCE.
+
+- **Causa** (leída en el código, falta verla en el equipo): el parche
+  del 470 para Linux 6.12 cambió la forma de avisar las conexiones de
+  pantallas y ahora depende de `nvidia-drm.modeset=1`. Con el `0` de
+  fábrica, `nvidia-drm` registra la tarjeta y la quita enseguida
+  (`Failed to initialize the nv-hotplug-helper DRM client`). Sin ella no
+  aplica `10-nvidia-drm-outputclass.conf` y Xorg, por su cuenta, nunca
+  prueba `nvidia`. Sin framebuffer falla en bucle (negro); con el que
+  deja GRUB usa `fbdev`.
+- **Cambio 32:** entra el parche 21 de Lázaro (`modeset=1` de fábrica),
+  `revision=101`. Lo habíamos dejado fuera a la espera de esta prueba.
+  F0-9 comprueba el valor en cada kernel. Lázaro no lo sufre porque no
+  compila `nvidia-drm`. El `nvidia470` de Void tiene el mismo problema.
+- **Cambio 38, el vigilante:** `iso/gt740/` ensaya la vuelta atrás. Lo
+  que el definitivo tiene que cumplir:
+  - Que aparezca el escritorio no prueba nada: Xorg puede dibujar con
+    `fbdev`. Hay que mirar quién dibuja.
+  - NVIDIA puede dibujar y el monitor no mostrar nada: la primera vez, la
+    persona confirma la imagen; si no, vuelve solo.
+  - Para volver hay que detener el gestor de sesión y quitar los módulos
+    de NVIDIA antes de arrancar `vesa`, que no toma una tarjeta con
+    controlador.
+  - El motivo queda a la vista, en pantalla, no solo en un registro.
+- **Cambio 28, el modo seguro en BIOS:** con `gfxpayload=auto`, GRUB
+  pregunta la resolución por la BIOS de la tarjeta; la GT 740 no contesta
+  por HDMI y queda en 640x480. Va una lista fija (`1280x1024x32`,
+  `1024x768x32`, `auto`), como la que arma Lázaro. Sin framebuffer,
+  `vesa` necesita además los rangos del monitor escritos a mano.
