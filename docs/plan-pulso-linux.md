@@ -668,9 +668,10 @@ con un aviso). Lo que cambia en el plan:
 
 Julián probó `iso/gt740/` en el equipo real: la entrada NVIDIA quedó en
 negro desde Ventoy normal y en XFCE a 640x480 desde Ventoy en modo
-grub2; la de VESA llegó a XFCE.
+grub2; la de VESA llegó a XFCE. Con `nvidia-drm.modeset=1` escrito a
+mano en el menú, NVIDIA funcionó.
 
-- **Causa** (leída en el código, falta verla en el equipo): el parche
+- **Causa** (leída en el código y confirmada en el equipo): el parche
   del 470 para Linux 6.12 cambió la forma de avisar las conexiones de
   pantallas y ahora depende de `nvidia-drm.modeset=1`. Con el `0` de
   fábrica, `nvidia-drm` registra la tarjeta y la quita enseguida
@@ -690,7 +691,8 @@ grub2; la de VESA llegó a XFCE.
     persona confirma la imagen; si no, vuelve solo.
   - Para volver hay que detener el gestor de sesión y quitar los módulos
     de NVIDIA antes de arrancar `vesa`, que no toma una tarjeta con
-    controlador.
+    controlador. Y bloquearlos: la biblioteca EGL de NVIDIA los carga
+    otra vez con `nvidia-modprobe` en cuanto un programa la usa.
   - El motivo queda a la vista, en pantalla, no solo en un registro.
 - **Cambio 28, el modo seguro en BIOS:** con `gfxpayload=auto`, GRUB
   pregunta la resolución por la BIOS de la tarjeta; la GT 740 no contesta

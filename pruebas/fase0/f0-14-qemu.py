@@ -221,6 +221,12 @@ def main():
                       "nvidia.ko se inserta en el kernel y solo se queja de que no hay tarjeta")
         elif a.caso == "ventoy-sin-nvidia":
             comprobar("pedir" not in estado, "sin NVIDIA no pide confirmar nada")
+        elif caso["informe"].endswith("-volvio"):
+            carga = serie.comando("for m in nvidia nvidia_modeset nvidia_drm nvidia_uvm; do "
+                                  "modprobe -n -v $m | tail -n 1; done") or ""
+            print(f"--- modprobe\n{carga}", flush=True)
+            comprobar(carga.count("/bin/false") == 4,
+                      "después de volver, nada puede cargar NVIDIA otra vez")
 
         # El guardado automático de los 60 s ya pasó o está por pasar; este
         # es además el pedido a mano, con todo lo anterior adentro.

@@ -22,6 +22,7 @@ CMDLINE=${PULSO_CMDLINE:-/proc/cmdline}
 CONSOLA=${PULSO_CONSOLA:-/dev/tty1}
 XLOG=${PULSO_XLOG:-/var/log/Xorg.0.log}
 SYS=${PULSO_SYS:-/sys}
+MODPROBE_D=${PULSO_MODPROBE_D:-/run/modprobe.d}
 INFORME=${PULSO_INFORME:-/usr/local/bin/pulso-informe}
 MODO=$(sed -n 's/.*pulso\.video=\([a-z]*\).*/\1/p' "$CMDLINE")
 MODO=${MODO:-nvidia}
@@ -87,6 +88,12 @@ volver() { # MOTIVO
 	done
 	anotar
 	echo "$1" > "$REGISTRO/motivo.txt"
+	# Que nada lo cargue otra vez: con el video básico andando, la
+	# biblioteca EGL de NVIDIA llama a nvidia-modprobe, que es de root.
+	mkdir -p "$MODPROBE_D"
+	for m in nvidia nvidia_modeset nvidia_drm nvidia_uvm; do
+		echo "install $m /bin/false"
+	done > "$MODPROBE_D/pulso-sin-nvidia.conf"
 	# Algo puede tenerlo abierto un momento (nvidia-smi de pulso-diag).
 	i=0
 	while [ -d "$SYS/module/nvidia" ] && [ "$i" -lt 10 ]; do

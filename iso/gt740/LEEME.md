@@ -16,6 +16,7 @@ GT 740 (GK107, EVGA), BIOS, arranque desde Ventoy, monitor por HDMI.
 | 29-12-2026 | esta ISO (6.12), NVIDIA, Ventoy normal | negro justo después del `login:` |
 | 29-12-2026 | esta ISO, VESA, Ventoy normal | XFCE |
 | 29-12-2026 | esta ISO, NVIDIA, Ventoy modo grub2 | XFCE, pero solo a 640x480 |
+| 29-12-2026 | esta ISO, NVIDIA con `nvidia-drm.modeset=1` a mano | funciona |
 
 - **Sin controlador, LightDM no arranca Xorg:** en BIOS no hay
   `/dev/dri` ni `/dev/fb0`, elogind no marca `seat0` como gráfico y
@@ -26,8 +27,8 @@ GT 740 (GK107, EVGA), BIOS, arranque desde Ventoy, monitor por HDMI.
   `nvidia-drm.modeset=1` y el paquete no lo traía. nvidia-drm quitaba la
   tarjeta al registrarla y Xorg nunca elegía `nvidia`: sin framebuffer
   fallaba en bucle (negro) y con el de GRUB dibujaba `fbdev` a 640x480.
-  Desde `nvidia470-470.256.02_101` va de fábrica. La causa se leyó en el
-  código; falta verla en el equipo. Detalle en la sección 15 del
+  Con `nvidia-drm.modeset=1` escrito a mano en el menú funcionó; desde
+  `nvidia470-470.256.02_101` va de fábrica. Detalle en la sección 15 del
   [plan](../../docs/plan-pulso-linux.md).
 - **nouveau:** Lázaro ya sabía que cuelga esta tarjeta. No se prueba más.
 
@@ -65,8 +66,8 @@ Es el ensayo del vigilante del plan (cambio 38). Vuelve al video básico
 si LightDM cae tres veces, si el escritorio no aparece en 90 segundos o
 si aparece pero nadie pulsa Enter en 2 minutos: NVIDIA puede estar
 dibujando y el monitor no mostrar nada. Para volver detiene LightDM,
-quita los módulos de NVIDIA y arranca LightDM otra vez. Lo que dijeron
-Xorg y el kernel queda en `/var/log/pulso-video`.
+quita los módulos de NVIDIA, impide que se carguen otra vez y arranca
+LightDM. Lo que dijeron Xorg y el kernel queda en `/var/log/pulso-video`.
 
 `pulso-informe` lo resume en una ventana que cabe en una foto: quién
 dibuja, resolución, OpenGL y el motivo si algo falló. Si tampoco hay
