@@ -25,6 +25,10 @@ _spec = importlib.util.spec_from_file_location("f0_1", os.path.join(AQUI, "f0-1-
 f0_1 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(f0_1)
 
+# En BIOS, la tarjeta de QEMU va sin EDID: la GT 740 no lo entrega por
+# HDMI y es lo que dejaba GRUB en 640x480.
+SIN_EDID = ["-vga", "none", "-device", "VGA,edid=off"]
+
 # Cuántas veces hay que bajar en el menú, que es el mismo en todos lados.
 POSICION = {"nvidia": 0, "vuelta": 1, "basico": 2, "consola": 3}
 
@@ -54,19 +58,19 @@ CASOS = {
         "carga": "isolinux", "modo": "vuelta", "espera": None,
         "informe": "vuelta-volvio",
         "dice": [r"VOLVIÓ AL VIDEO BÁSICO \(dibuja VESA\)", "BIOS, sin framebuffer",
-                 "1280x1024 a .* Hz", "LightDM cayó tres veces", "pulso-no-existe"],
+                 "Pantalla +1280x1024 ", "LightDM cayó tres veces", "pulso-no-existe"],
     },
     "ventoy-vuelta": {
         "carga": "ventoy", "modo": "vuelta", "espera": None,
         "informe": "vuelta-volvio",
         "dice": [r"VOLVIÓ AL VIDEO BÁSICO \(dibuja FBDEV\)", "BIOS, framebuffer de 1280x1024",
-                 "1280x1024 a .* Hz", "LightDM cayó tres veces", "pulso-no-existe"],
+                 "Pantalla +1280x1024 ", "LightDM cayó tres veces", "pulso-no-existe"],
     },
     "basico": {
         "carga": "isolinux", "modo": "basico", "espera": None,
         "informe": "basico",
         "dice": [r"VIDEO BÁSICO \(dibuja VESA\)", "BIOS, sin framebuffer",
-                 "1280x1024 a .* Hz", "sin cargar"],
+                 "Pantalla +1280x1024 ", "sin cargar"],
     },
 }
 
@@ -133,7 +137,7 @@ def main():
     kvm = os.access("/dev/kvm", os.R_OK | os.W_OK)
     cmd = ["qemu-system-x86_64", "-machine", "q35", "-m", "2560", "-smp", "2",
            "-accel", "kvm" if kvm else "tcg", "-cpu", "host" if kvm else "max",
-           "-vga", "std", "-display", "none",
+           "-display", "none",
            "-nic", "user,model=virtio-net-pci",
            "-device", "qemu-xhci",
            "-drive", f"if=none,id=usb,format=raw,file={memoria}",
@@ -141,6 +145,7 @@ def main():
            "-chardev", f"socket,id=s0,path={serie_sock},server=on,wait=on",
            "-serial", "chardev:s0",
            "-qmp", f"unix:{qmp_sock},server=on,wait=off", "-no-reboot"]
+    cmd += ["-vga", "std"] if caso["carga"] == "uefi" else SIN_EDID
     if caso["carga"] == "ventoy":
         cmd += ["-drive", f"if=none,id=cargador,media=cdrom,readonly=on,file={cargador_ventoy(tmp)}",
                 "-device", "ide-cd,drive=cargador,bus=ide.0,bootindex=0",

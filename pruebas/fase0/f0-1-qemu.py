@@ -10,6 +10,7 @@ Uso: f0-1-qemu.py --iso ISO --firmware bios|uefi --salida DIR
 Deja en DIR: serie.log, cargador.png, escritorio.png, resultado.txt.
 """
 import argparse
+import codecs
 import json
 import os
 import re
@@ -47,6 +48,9 @@ class Serie:
             raise RuntimeError("no se pudo conectar a la consola serie")
         self.s.settimeout(1.0)
         self.buf = ""
+        # La consola serie entrega de a pocos bytes: una letra con acento
+        # puede llegar partida en dos lecturas.
+        self.decodificar = codecs.getincrementaldecoder("utf-8")(errors="replace").decode
         self.log = open(registro, "w", encoding="utf-8", errors="replace")
 
     def leer(self):
@@ -56,7 +60,7 @@ class Serie:
             return False
         if not datos:
             raise EOFError("QEMU cerró la consola serie")
-        texto = datos.decode("utf-8", errors="replace")
+        texto = self.decodificar(datos)
         self.log.write(texto)
         self.log.flush()
         self.buf += texto
