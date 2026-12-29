@@ -29,7 +29,7 @@ Void (1.1). Quedan en el artefacto `informe-iso`.
 
 | Prueba | Qué hace falta |
 |---|---|
-| F0-14 | GT 740 real: la prueba la hace Julián con la ISO de [`iso/gt740`](../../iso/gt740/LEEME.md). El 29-12-2026 NVIDIA dibujó con `nvidia-drm.modeset=1` (sección 15 del plan); falta la vuelta sola al video básico. |
+| F0-14 | GT 740 real: la prueba la hace Julián con la ISO de [`iso/gt740`](../../iso/gt740/LEEME.md). El 29-12-2026 NVIDIA dibujó a 2560x1440 con `nvidia-drm.modeset=1` (sección 15 del plan); falta la vuelta sola al video básico. |
 
 ## Repetir solo la instalación
 

@@ -669,7 +669,7 @@ con un aviso). Lo que cambia en el plan:
 Julián probó `iso/gt740/` en el equipo real: la entrada NVIDIA quedó en
 negro desde Ventoy normal y en XFCE a 640x480 desde Ventoy en modo
 grub2; la de VESA llegó a XFCE. Con `nvidia-drm.modeset=1` escrito a
-mano en el menú, NVIDIA funcionó.
+mano en el menú, NVIDIA dibujó a 2560x1440, como con Lázaro.
 
 - **Causa** (leída en el código y confirmada en el equipo): el parche
   del 470 para Linux 6.12 cambió la forma de avisar las conexiones de

@@ -178,7 +178,8 @@ for kver in $kvers; do
 	done
 	# El parche del 470 para 6.12 o más nuevo exige modeset=1: con 0,
 	# nvidia-drm no registra la tarjeta y Xorg no elige "nvidia" (F0-14).
-	parm=$(modinfo -k "$kver" -F parm nvidia-drm 2>&1)
+	# Por archivo: aquí solo están los encabezados, sin modules.dep.
+	parm=$(modinfo -F parm "/usr/lib/modules/$kver/kernel/drivers/video/"nvidia-drm.ko* 2>&1)
 	case $parm in
 		*"1 = enable (default)"*) pasa "kernel $kver: nvidia-drm trae modeset=1 de fábrica" ;;
 		*) falla "kernel $kver: nvidia-drm no trae modeset=1: $parm" ;;

@@ -16,7 +16,7 @@ GT 740 (GK107, EVGA), BIOS, arranque desde Ventoy, monitor por HDMI.
 | 29-12-2026 | esta ISO (6.12), NVIDIA, Ventoy normal | negro justo después del `login:` |
 | 29-12-2026 | esta ISO, VESA, Ventoy normal | XFCE |
 | 29-12-2026 | esta ISO, NVIDIA, Ventoy modo grub2 | XFCE, pero solo a 640x480 |
-| 29-12-2026 | esta ISO, NVIDIA con `nvidia-drm.modeset=1` a mano | funciona |
+| 29-12-2026 | esta ISO, NVIDIA con `nvidia-drm.modeset=1` a mano | XFCE a 2560x1440 |
 
 - **Sin controlador, LightDM no arranca Xorg:** en BIOS no hay
   `/dev/dri` ni `/dev/fb0`, elogind no marca `seat0` como gráfico y
@@ -27,7 +27,7 @@ GT 740 (GK107, EVGA), BIOS, arranque desde Ventoy, monitor por HDMI.
   `nvidia-drm.modeset=1` y el paquete no lo traía. nvidia-drm quitaba la
   tarjeta al registrarla y Xorg nunca elegía `nvidia`: sin framebuffer
   fallaba en bucle (negro) y con el de GRUB dibujaba `fbdev` a 640x480.
-  Con `nvidia-drm.modeset=1` escrito a mano en el menú funcionó; desde
+  Con `nvidia-drm.modeset=1` escrito a mano en el menú, funcionó; desde
   `nvidia470-470.256.02_101` va de fábrica. Detalle en la sección 15 del
   [plan](../../docs/plan-pulso-linux.md).
 - **nouveau:** Lázaro ya sabía que cuelga esta tarjeta. No se prueba más.

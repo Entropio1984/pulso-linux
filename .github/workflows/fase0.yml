@@ -160,6 +160,13 @@ jobs:
         run: |
           ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git sudo curl &&
             bash ci/xbps-src.sh nvidia470'
+      # Antes de las pruebas: así otra corrida los puede reusar (trabajo
+      # iso-gt740) aunque una prueba falle o todavía no termine.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquetes-nvidia470
+          path: salida/void-packages/hostdir/binpkgs/
+          retention-days: 7
       - name: Instalar, compilar el módulo para cada kernel y probar Xorg
         run: |
           ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash curl zstd void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
@@ -176,11 +183,6 @@ jobs:
             salida/registros/
             salida/binpkgs.txt
             salida/void-packages.rev
-      - uses: actions/upload-artifact@v4
-        with:
-          name: paquetes-nvidia470
-          path: salida/void-packages/hostdir/binpkgs/
-          retention-days: 7
 
   iso-gt740:
     name: ISO de prueba de la GT 740 (F0-14, ensayo en QEMU)
