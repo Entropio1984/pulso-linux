@@ -10,14 +10,7 @@
 #     (grub-reboot) y reinicia.
 #  2. kernel de respaldo, una sola vez: GRUB tiene que haber borrado
 #     next_entry. Reinicia.
-#  3. de nuevo el principal (vuelta atrás). Deja otra vez la prueba
-#     única del respaldo y reinicia.
-#  4. kernel de respaldo y apaga.
-#
-# Plymouth se cierra de una forma distinta según el arranque (notas
-# 2.5): 1 y 2 al final de la etapa 1 de runit; 3 y 4 lo dejan para
-# LightDM. Así se ven las dos formas con los dos kernels, y cada
-# comparación cambia una sola cosa.
+#  3. de nuevo el principal (vuelta atrás) y apaga.
 S=/dev/ttyS0
 E=/var/lib/pulso-prueba
 # shellcheck source=grub.sh
@@ -37,10 +30,8 @@ falla() { decir "NO-PASA [$fw $n] $*"; }
 una_linea() { tr '\n' ' ' | tr -s ' '; }
 
 decir "INICIO firmware=$fw arranque=$n uptime=$(cut -d' ' -f1 /proc/uptime)"
-salida=$(cat "$E/plymouth-salida" 2>/dev/null || echo etapa1)
-dato "cierre de Plymouth en este arranque: $salida"
 
-# --- Pantalla de inicio de sesión (F0-16) --------------------------------------
+# --- De la animación a la pantalla de inicio (F1-9) -----------------------------
 t=0
 while [ $t -lt 180 ] && ! pgrep -f lightdm-gtk-greeter >/dev/null; do
 	sleep 1
@@ -56,6 +47,21 @@ if pgrep -x plymouthd >/dev/null; then
 	falla "plymouthd sigue corriendo con LightDM arriba"
 else
 	pasa "Plymouth ya no corre"
+fi
+# Lo anotó etapa1-diag-fin.sh, justo antes de que se cerrara.
+if read -r kib prioridad < /run/pulso-prueba-plymouth 2>/dev/null; then
+	if [ "$kib" -lt 28672 ]; then
+		pasa "F1-9: la animación usó hasta $((kib / 1024)) MiB (la de la fase 0, 28)"
+	else
+		falla "F1-9: la animación usó $((kib / 1024)) MiB, y la de la fase 0 usaba 28"
+	fi
+	if [ "$prioridad" = 19 ]; then
+		pasa "F1-9: la animación corre con la prioridad más baja"
+	else
+		falla "F1-9: la animación corre con prioridad $prioridad, y va 19"
+	fi
+else
+	falla "F1-9: al final de la etapa 1 la animación no corría"
 fi
 activa=$(cat /sys/class/tty/tty0/active 2>/dev/null)
 xvt=$(ps -o args= -C Xorg 2>/dev/null | grep -oE '(^| )vt[0-9]+' | head -n 1 | tr -d ' ')
@@ -128,7 +134,7 @@ case $n in
 		fi
 		for v in "$principal" "$respaldo"; do
 			l=$(lsinitrd "/boot/initramfs-$v.img" 2>/dev/null)
-			dato "initramfs rehecho $v: tema $(echo "$l" | grep -c 'plymouth/themes/pulso-prueba/') archivos; teclado $(echo "$l" | grep -oE 'keymaps/[^ ]+' | head -n 1); video $(echo "$l" | grep -oE '(bochs|virtio.gpu|simpledrm)[^ ]*\.ko[^ ]*' | sort -u | una_linea)"
+			dato "initramfs rehecho $v: tema $(echo "$l" | grep -c 'plymouth/themes/pulso/') archivos; teclado $(echo "$l" | grep -oE 'keymaps/[^ ]+' | head -n 1); video $(echo "$l" | grep -oE '(bochs|virtio.gpu|simpledrm)[^ ]*\.ko[^ ]*' | sort -u | una_linea)"
 		done
 		e_despues=$(grub_entrada "$principal")
 		if [ "$(grub-editenv list | sed -n 's/^saved_entry=//p')" = "$e_despues" ]; then
@@ -137,7 +143,6 @@ case $n in
 			falla "después de 50-grub, saved_entry no coincide con el menú nuevo"
 		fi
 	fi
-	echo etapa1 > "$E/plymouth-salida"
 	if grub-reboot "$e_respaldo"; then
 		dato "grub-reboot $e_respaldo; grubenv: $(grub-editenv list | una_linea)"
 	else
@@ -159,7 +164,6 @@ case $n in
 	else
 		falla "next_entry sigue puesto ($siguiente): GRUB no pudo escribir grubenv"
 	fi
-	echo lightdm > "$E/plymouth-salida"
 	decir "REINICIO"
 	sync
 	reboot
@@ -170,24 +174,6 @@ case $n in
 	else
 		falla "después de la prueba única arrancó $kernel y no el principal ($principal)"
 	fi
-	echo lightdm > "$E/plymouth-salida"
-	if grub-reboot "$e_respaldo"; then
-		dato "grub-reboot $e_respaldo (otra vez, para el cierre de LightDM con el kernel de respaldo)"
-	else
-		falla "grub-reboot falló"
-	fi
-	decir "REINICIO"
-	sync
-	reboot
-	;;
-4)
-	if [ "$kernel" = "$respaldo" ]; then
-		pasa "grub-reboot: arrancó otra vez el kernel de respaldo ($respaldo)"
-	else
-		falla "grub-reboot pidió el respaldo ($respaldo) y arrancó $kernel"
-	fi
-	# El otro firmware empieza otra vez con el cierre de la etapa 1.
-	echo etapa1 > "$E/plymouth-salida"
 	decir "APAGADO"
 	sync
 	poweroff

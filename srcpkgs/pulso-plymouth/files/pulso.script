@@ -1,0 +1,290 @@
+# La pantalla de arranque de Pulso Linux. Las imágenes las dibuja
+# generar.py para una pantalla de 1080 líneas; acá se llevan a la altura de
+# cada una. El isotipo queda fijo; la luz corre por la línea, llega a la P,
+# todo destella y se abre una onda. Un ciclo dura 3 s. Cuando dracut pide la
+# clave del disco aparece el campo (candado y un punto por tecla, sin
+# texto) y la línea respira hasta el Enter; después el campo destella, se
+# va y sigue el ciclo.
+#
+# Plymouth llama a refrescar() 25 veces por segundo, y los tiempos van en
+# esos tics. Con 50 se ve igual y un equipo viejo gasta casi el doble.
+#
+# Dentro de una función, un nombre que no existe afuera es solo de ella:
+# los que tienen que durar van con "global."
+
+Plymouth.SetRefreshRate(25);
+Window.SetBackgroundTopColor(0.0275, 0.0432, 0.102);       # #070B1A
+Window.SetBackgroundBottomColor(0.0275, 0.0432, 0.102);
+
+# --- generar.py: desde aquí (estos valores los completa generar.py)
+# --- generar.py: hasta aquí
+
+k = Window.GetHeight() / 1080;
+cx = Window.GetX() + Window.GetWidth() / 2;
+cy = Window.GetY() + Window.GetHeight() * 0.45;
+
+# Abre una imagen y la lleva al tamaño de esta pantalla. ESCALA dice cuánto
+# más grande está dibujada; X e Y, dónde va su esquina respecto del centro
+# del logo. Se redondean los bordes y no el tamaño: así las capas quedan
+# alineadas en cualquier pantalla.
+fun abrir (archivo, escala, x, y)
+  {
+    leida = Image(archivo);
+    capa.x = Math.Int(cx + x * k + 0.5);
+    capa.y = Math.Int(cy + y * k + 0.5);
+    w = Math.Int(cx + (x + leida.GetWidth() / escala) * k + 0.5) - capa.x;
+    h = Math.Int(cy + (y + leida.GetHeight() / escala) * k + 0.5) - capa.y;
+    if (w == leida.GetWidth() && h == leida.GetHeight())
+        capa.imagen = leida;
+    else
+        capa.imagen = leida.Scale(w, h);
+    return capa;
+  }
+
+fun poner (sprite, capa, z)
+  {
+    sprite.SetImage(capa.imagen);
+    sprite.SetPosition(capa.x, capa.y, z);
+  }
+
+fun suave (v)
+  {
+    v = Math.Clamp(v, 0, 1);
+    return v * v * (3 - 2 * v);
+  }
+
+# --- El ciclo ---------------------------------------------------------------
+logo_sprite = Sprite();
+if (k > 1.2)
+    poner(logo_sprite, abrir("logo-2x.png", 2, DOBLE_X, DOBLE_Y), 3);
+else
+    poner(logo_sprite, abrir("logo.png", 1, LOGO_X, LOGO_Y), 3);
+aura_sprite = Sprite();
+onda_sprite = Sprite();
+destello_sprite = Sprite();
+luz_sprite = Sprite();
+
+# El logo aparece enseguida. Las demás imágenes se abren después, de a
+# cuatro por tic, y ahí empieza el ciclo: abrirlas todas antes dejaba la
+# pantalla en negro más de un segundo en un equipo viejo.
+IMAGENES = CUADROS + 3;
+abiertas = 0;
+fun abrir_otra ()
+  {
+    if (abiertas < CUADROS)
+        global.luces[abiertas] = abrir("luz-" + abiertas + ".png", 1, LUZ_X[abiertas], LUZ_Y[abiertas]);
+    else if (abiertas == CUADROS)
+        poner(destello_sprite, abrir("destello.png", 1, DESTELLO_X, DESTELLO_Y), 4);
+    else if (abiertas == CUADROS + 1)
+        poner(aura_sprite, abrir("aura.png", 0.25, AURA_X, AURA_Y), 1);
+    else
+        global.onda_imagen = Image("onda.png");
+    abiertas++;
+  }
+
+# La onda está dibujada a la mitad y se agranda desde el centro de la P.
+fun poner_onda (radio, opacidad)
+  {
+    f = 2 * k * radio / R_ONDA;
+    onda = onda_imagen.Scale(Math.Int(onda_imagen.GetWidth() * f + 0.5),
+                             Math.Int(onda_imagen.GetHeight() * f + 0.5));
+    onda_sprite.SetImage(onda);
+    onda_sprite.SetPosition(cx + P_X * k - onda.GetWidth() / 2, cy + P_Y * k - onda.GetHeight() / 2, 2);
+    onda_sprite.SetOpacity(opacidad);
+  }
+
+fun apagar_ciclo ()
+  {
+    aura_sprite.SetOpacity(0);
+    onda_sprite.SetOpacity(0);
+    destello_sprite.SetOpacity(0);
+    luz_sprite.SetOpacity(0);
+  }
+apagar_ciclo();
+
+# Un tic del ciclo. La luz corre por la línea hasta los 1,45 s y se apaga
+# debajo del destello, que también enciende la línea; el destello y el aura
+# siguen la curva de generar.py; la onda se abre en 0,8 s.
+fun ciclo (c)
+  {
+    n = c - LUZ_TIC;
+    s = c / 25 - 1.45;
+    if (n >= CUADROS)
+        luz_sprite.SetOpacity(Math.Max(1 - suave(s / 0.55) - 0.85 * curva[c], 0));
+    else if (n >= 0)
+      {
+        poner(luz_sprite, luces[n], 5);
+        luz_sprite.SetOpacity(1);
+      }
+    destello_sprite.SetOpacity(curva[c]);
+    aura_sprite.SetOpacity(curva[c]);
+    if (s > 0 && s < 0.8)
+        poner_onda(1.2 + 0.9 * (1 - (1 - s / 0.8) * (1 - s / 0.8)), 1 - suave(s / 0.8));
+    else
+        onda_sprite.SetOpacity(0);
+  }
+
+# --- El pedido de la clave ----------------------------------------------------
+# A 1080 líneas, y respecto del centro del logo: el campo mide 440x68 (su
+# imagen trae 40 px de margen para el destello del borde), y va un punto
+# cada 24 px. Caben 14; después no se agregan más (tampoco se ve el largo de
+# una clave larga).
+CAMPO_Y = 790 - 0.45 * 1080;
+PUNTO_X = -143.5;
+MAXIMO = 14;
+
+fun pieza (imagen, z)
+  {
+    sprite = Sprite(imagen);
+    sprite.ancho = imagen.GetWidth();
+    sprite.alto = imagen.GetHeight();
+    sprite.SetZ(z);
+    sprite.SetOpacity(0);
+    return sprite;
+  }
+
+fun centrar (sprite, x, y, opacidad)
+  {
+    sprite.SetX(cx + x * k - sprite.ancho / 2);
+    sprite.SetY(cy + y * k - sprite.alto / 2);
+    sprite.SetOpacity(opacidad);
+  }
+
+# Se abre la primera vez que alguien pide una clave: en un equipo sin
+# cifrar no hace falta.
+campo_abierto = 0;
+fun abrir_campo ()
+  {
+    global.respiro = Sprite();
+    poner(respiro, abrir("respiro.png", 1, RESPIRO_X, RESPIRO_Y), 6);
+    global.campo = pieza(abrir("campo.png", 1, 0, 0).imagen, 10);
+    global.borde = pieza(abrir("campo-destello.png", 1, 0, 0).imagen, 11);
+    global.cursor = pieza(abrir("cursor.png", 1, 0, 0).imagen, 14);
+    punto_imagen = abrir("punto.png", 1, 0, 0).imagen;
+    pop_imagen = abrir("pop.png", 1, 0, 0).imagen;
+    for (i = 0; i < MAXIMO; i++)
+      {
+        global.pops[i] = pieza(pop_imagen, 12);
+        global.puntos[i] = pieza(punto_imagen, 13);
+        global.nacido[i] = -100;
+      }
+    campo_abierto = 1;
+  }
+
+# Pone el campo, los puntos y el cursor con la opacidad O, DY puntos más
+# abajo (sube al aparecer) y el borde destellando con B.
+fun poner_campo (o, dy, b, con_cursor)
+  {
+    y = CAMPO_Y + dy;
+    centrar(campo, 0, y, o);
+    centrar(borde, 0, y, o * b);
+    for (i = 0; i < MAXIMO; i++)
+      {
+        if (i < teclas)
+          {
+            x = PUNTO_X + i * 24;
+            pop = Math.Max(1 - (tic - nacido[i]) / 4.5, 0);
+            centrar(pops[i], x, y, o * Math.Min(pop + 0.625 * b, 1));
+            centrar(puntos[i], x, y, o);
+          }
+        else
+          {
+            pops[i].SetOpacity(0);
+            puntos[i].SetOpacity(0);
+          }
+      }
+    if (con_cursor && tic % 25 < 15)
+        centrar(cursor, PUNTO_X - 3.5 + teclas * 24, y, 0.9 * o);
+    else
+        cursor.SetOpacity(0);
+  }
+
+# --- Estados ------------------------------------------------------------------
+modo = "normal";        # normal, clave (esperándola) o saliendo (después del Enter)
+tic = 0;
+inicio = 0;             # tic en que empezó el ciclo
+desde = 0;              # tic en que empezó el estado clave o saliendo
+teclas = 0;             # puntos a la vista
+
+fun refrescar ()
+  {
+    tic++;
+    # Cambiar el color del fondo hace repintar la pantalla entera. Con
+    # algunas gráficas (las de las máquinas virtuales, con Linux 6.12) lo
+    # primero que se pinta se pierde, y el resto quedaba negro.
+    if (tic == 2 || tic == 12 || tic % 75 == 0)
+        Window.SetBackgroundTopColor(0.0275, 0.0432, 0.102);
+    if (modo == "normal")
+      {
+        if (abiertas >= IMAGENES)
+            ciclo((tic - inicio) % 75);
+        else
+          {
+            for (i = 0; i < 4 && abiertas < IMAGENES; i++)
+                abrir_otra();
+            apagar_ciclo();
+            inicio = tic;
+          }
+        return;
+      }
+    respira = 0.5 - 0.5 * Math.Cos(2 * Math.Pi * tic / 55);
+    if (modo == "clave")
+      {
+        o = suave((tic - desde) / 10);
+        poner_campo(o, 12 * (1 - o), 0, 1);
+      }
+    else
+      {
+        # El borde destella 0,35 s y el campo se va de 0,1 s a 0,5 s.
+        o = 1 - suave((tic - desde - 2.5) / 10);
+        poner_campo(o, 0, 1 - suave((tic - desde) / 8.75), 0);
+        if (tic - desde >= 13)
+          {
+            modo = "normal";
+            inicio = tic - LUZ_TIC;    # la luz sale enseguida
+          }
+      }
+    respiro.SetOpacity(respira * o);
+  }
+Plymouth.SetRefreshFunction(refrescar);
+
+fun mostrar_clave (pregunta, cuantas)
+  {
+    if (!campo_abierto)
+        abrir_campo();
+    if (modo == "normal")
+      {
+        apagar_ciclo();
+        desde = tic;
+      }
+    else if (modo == "saliendo")
+        desde = tic - 10;    # la clave no abrió y la piden otra vez: el campo vuelve entero
+    modo = "clave";
+    cuantas = Math.Min(cuantas, MAXIMO);
+    for (i = teclas; i < cuantas; i++)
+        nacido[i] = tic;
+    teclas = cuantas;
+  }
+Plymouth.SetDisplayPasswordFunction(mostrar_clave);
+
+fun volver_al_ciclo ()
+  {
+    if (modo == "clave")
+      {
+        modo = "saliendo";
+        desde = tic;
+      }
+  }
+Plymouth.SetDisplayNormalFunction(volver_al_ciclo);
+
+# Al cerrar, la última imagen queda en pantalla: el logo solo, en reposo.
+fun cerrar ()
+  {
+    apagar_ciclo();
+    if (campo_abierto)
+      {
+        poner_campo(0, 0, 0, 0);
+        respiro.SetOpacity(0);
+      }
+  }
+Plymouth.SetQuitFunction(cerrar);

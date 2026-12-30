@@ -8,7 +8,8 @@
 #   sh ci/preparar-void.sh bash e2fsprogs util-linux
 # Uso: bash pruebas/fase1/sistema/imagen.sh CARPETA
 #      (con los .xbps que compiló la CI, en cualquier subcarpeta)
-# Deja en salida/sistema: disco.img, vmlinuz e initramfs.img
+# Deja en salida/sistema: disco.img, vmlinuz e initramfs.img, y cifrado.img,
+# un segundo disco con la clave "otra"
 set -euo pipefail
 
 RAIZ=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -72,9 +73,19 @@ cat "$M"/usr/share/pulso/servicios/* | while read -r s; do
 	ln -s "/etc/sv/$s" "$M/etc/runit/runsvdir/default/"
 done
 
+# El initramfs se vuelve a hacer con el idioma ya elegido, como lo hará el
+# instalador al final. dracut mira este equipo, y el disco arranca en QEMU:
+# el controlador de su gráfica se agrega a mano.
+echo 'add_drivers+=" bochs "' > "$M/etc/dracut.conf.d/90-prueba-qemu.conf"
+K=$(ls "$M/usr/lib/modules")
+inicio=$(date +%s)
+chroot "$M" dracut --quiet --force "/boot/initramfs-$K.img" "$K"
+echo "initramfs hecho en $(($(date +%s) - inicio)) s"
+
 # Lo de la prueba: el agente, algo viejo en /tmp y una tarea atrasada, con
 # una espera corta en lugar de los 10 minutos.
 install -Dm755 -t "$M/usr/libexec/pulso-prueba" "$AQUI/agente.sh" "$AQUI/en-sesion.py" "$AQUI/ajustes.py"
+install -m644 "$AQUI/etapa1.sh" "$M/etc/runit/core-services/00-prueba.sh"
 mkdir -p "$M/etc/sv/pulso-prueba" "$M/tmp/de-antes" "$M/var/lib/pulso/tareas"
 printf '#!/bin/sh\nexec /usr/libexec/pulso-prueba/agente.sh\n' > "$M/etc/sv/pulso-prueba/run"
 chmod 755 "$M/etc/sv/pulso-prueba/run"
@@ -82,6 +93,12 @@ ln -s /etc/sv/pulso-prueba "$M/etc/runit/runsvdir/default/"
 touch "$M/tmp/de-antes/archivo" "$M/var/lib/pulso/tareas/limpieza"
 touch -d '8 days ago' "$M/var/lib/pulso/tareas/trim"
 sed -i '2i export PULSO_ESPERA=20' "$M/etc/sv/pulso-trim/run"
+
+# Con pocas vueltas, para que abra enseguida.
+truncate -s 32M "$M/cifrado.img"
+printf otra | chroot "$M" cryptsetup luksFormat -q --type luks2 --label pulso-datos \
+	--pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file - /cifrado.img
+mv "$M/cifrado.img" "$S/"
 
 # El kernel y el initramfs que hizo dracut con los ajustes de pulso-base.
 cp "$M"/boot/vmlinuz-* "$S/vmlinuz"
@@ -96,5 +113,9 @@ fi
 for modulo in ahci nvme usb-storage xhci-pci ext4; do
 	grep -q "/$modulo.ko" "$S/initramfs.txt" || grep -q "/$modulo.ko" "$M"/usr/lib/modules/*/modules.builtin ||
 		{ echo "Al initramfs le falta $modulo" >&2; exit 1; }
+done
+for archivo in usr/share/plymouth/themes/pulso/pulso.plymouth usr/share/pulso/emergencia/falta.es \
+	hooks/pre-trigger/11-prioridad.sh hooks/emergency/99-emergencia.sh; do
+	grep -q "$archivo" "$S/initramfs.txt" || { echo "Al initramfs le falta $archivo" >&2; exit 1; }
 done
 du -xsm "$M" | cut -f1 | sed 's/$/ MiB instalados/'

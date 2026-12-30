@@ -11,8 +11,9 @@ revision=1
 # Lo que el sistema instalado necesita aunque también lo use el
 # instalador va nombrado aquí: si solo dependiera de él, se iría al
 # quitarlo (GRUB, cryptsetup, dosfstools...).
-depends="dracut plymouth zstd grub grub-i386-efi grub-x86_64-efi efibootmgr
- os-prober cryptsetup e2fsprogs dosfstools pciutils kmod util-linux
+depends="pulso-plymouth>=0.1.0 dracut zstd grub grub-i386-efi
+ grub-x86_64-efi efibootmgr os-prober cryptsetup e2fsprogs dosfstools
+ pciutils kmod util-linux kbd
  dbus elogind polkit NetworkManager chrony socklog-void snooze zramen
  earlyoom pipewire wireplumber alsa-pipewire libspa-bluetooth rtkit"
 short_desc="Pulso Linux system configuration"
@@ -45,7 +46,7 @@ do_install() {
 	# Arranque.
 	vinstall ${FILESDIR}/dracut.conf 644 usr/lib/dracut/dracut.conf.d 50-pulso.conf
 	vmkdir usr/lib/dracut/modules.d
-	vcopy ${FILESDIR}/dracut/90pulso-video usr/lib/dracut/modules.d
+	vcopy "${FILESDIR}/dracut/*" usr/lib/dracut/modules.d
 	for f in ${FILESDIR}/core-services/*.sh; do
 		vinstall "$f" 644 etc/runit/core-services
 	done
@@ -56,11 +57,18 @@ do_install() {
 	for f in ${FILESDIR}/libexec/*; do
 		vinstall "$f" 755 usr/libexec/pulso
 	done
-	for f in pulso-zram pulso-earlyoom pulso-trim pulso-cleanup; do
+	for f in pulso-zram pulso-earlyoom pulso-trim pulso-cleanup \
+		pulso-desktop-check; do
 		vsv $f
 	done
 	# Los que arrancan en un equipo con Pulso. Cada paquete agrega su lista.
 	vinstall ${FILESDIR}/servicios 644 usr/share/pulso/servicios pulso-base
+
+	# Textos en los idiomas de Pulso.
+	vinstall ${FILESDIR}/texto.sh 644 usr/share/pulso
+	for f in ${FILESDIR}/idiomas/*.po; do
+		vinstall "$f" 644 usr/share/pulso/idiomas/pulso-base
+	done
 
 	# Memoria y discos.
 	vinstall ${FILESDIR}/memoria.conf 644 etc/pulso

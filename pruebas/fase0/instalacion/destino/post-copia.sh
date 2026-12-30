@@ -155,30 +155,14 @@ fi
 # --- 3. pulso-base: dracut y Plymouth ----------------------------------------
 progreso 12 "Instalando la pantalla de arranque"
 paso "3. Plymouth y dracut"
-falta=$(faltantes plymouth)
-if [ -n "$falta" ]; then
-	con_latido 12 22 "Instalando la pantalla de arranque" -- xbps-install -y $falta
-else
-	dato "plymouth ya venía en la live"
-fi
-mkdir -p /usr/share/plymouth/themes
-cp -R "$P/plymouth/pulso-prueba" /usr/share/plymouth/themes/
-plymouth-set-default-theme pulso-prueba
-cat > /etc/plymouth/plymouthd.conf <<'EOF'
-# Pulso Linux (prueba de la fase 0)
-[Daemon]
-Theme=pulso-prueba
-# Sin la espera de 5 segundos: en un arranque rápido no se vería nunca.
-ShowDelay=0
-DeviceTimeout=8
-EOF
+# El paquete elige el tema, lo mete en el initramfs y lo cierra al final de
+# la etapa 1: aquí no se configura nada.
+con_latido 12 22 "Instalando la pantalla de arranque" -- xbps-install -y -R "$P/repo" pulso-plymouth
 cat > /etc/dracut.conf.d/10-pulso.conf <<'EOF'
-# Pulso Linux: initramfs del equipo (no genérico), comprimido con zstd,
-# con la pantalla de arranque.
+# Pulso Linux: initramfs del equipo (no genérico), comprimido con zstd.
 hostonly="yes"
 hostonly_cmdline="no"
 compress="zstd"
-add_dracutmodules+=" plymouth "
 EOF
 # Solo en la CI: hostonly mira el equipo donde corre la instalación (el
 # runner de GitHub, una máquina de Hyper-V) y el disco arranca después en
@@ -195,9 +179,6 @@ chmod 755 /usr/lib/dracut/modules.d/99pulsoprueba/*.sh
 install -m 644 "$P/etapa1-diag-inicio.sh" /etc/runit/core-services/00-pulso-prueba-diag.sh
 install -m 644 "$P/etapa1-diag-fin.sh" /etc/runit/core-services/98-pulso-prueba-diag.sh
 dato "dracut.conf de Void: $(grep -vhE '^#|^$' /etc/dracut.conf /usr/lib/dracut/dracut.conf.d/*.conf 2>/dev/null | tr '\n' ' ')"
-# Cierre de Plymouth antes de LightDM (notas 2.5): las dos formas se
-# prueban en QEMU; el agente elige cuál en cada arranque.
-install -m 644 "$P/99-pulso-plymouth.sh" /etc/runit/core-services/99-pulso-plymouth.sh
 
 # --- 4. xbps-reconfigure -fa, una sola vez ------------------------------------
 progreso 24 "Configurando el sistema copiado"
@@ -350,7 +331,7 @@ fi
 analizar_initramfs() { # KERNEL
 	lista=$(lsinitrd "/boot/initramfs-$1.img")
 	dato "initramfs $1: $(stat -c %s "/boot/initramfs-$1.img") bytes"
-	dato "initramfs $1 tema: $(echo "$lista" | grep -c 'plymouth/themes/pulso-prueba/') archivos de pulso-prueba; script.so: $(echo "$lista" | grep -c 'plymouth/script.so')"
+	dato "initramfs $1 tema: $(echo "$lista" | grep -c 'plymouth/themes/pulso/') archivos de pulso; script.so: $(echo "$lista" | grep -c 'plymouth/script.so')"
 	dato "initramfs $1 teclado: $(echo "$lista" | grep -oE 'keymaps/[^ ]+\.map(\.gz)?' | head -n 3 | tr '\n' ' ') | vconsole.conf: $(lsinitrd -f etc/vconsole.conf "/boot/initramfs-$1.img" 2>/dev/null | tr '\n' ' ')"
 	dato "initramfs $1 cifrado: $(echo "$lista" | grep -cE 'cryptsetup$|cryptroot-ask') archivos; crypttab: $(lsinitrd -f etc/crypttab "/boot/initramfs-$1.img" 2>/dev/null | grep -v '^#' | tr -s ' ' | tr '\n' ' ')| cmdline.d: $(echo "$lista" | grep -oE 'etc/cmdline.d/[^ ]+' | tr '\n' ' ')"
 	dato "initramfs $1 video: $(echo "$lista" | grep -oE '(bochs|virtio-gpu|virtio_gpu|simpledrm|hyperv_drm)[^ ]*\.ko[^ ]*' | sort -u | tr '\n' ' ')"

@@ -4,6 +4,11 @@ Instala Pulso con Calamares en un disco de prueba y lo arranca en QEMU,
 con BIOS y con UEFI, en dos esquemas: ext4 y ext4 + LUKS. Lo corre el
 trabajo `instalacion` de `.github/workflows/ci.yml`.
 
+La pantalla de arranque ya es la definitiva, del paquete
+`pulso-plymouth`: esta es también su prueba (F1-9). El resto del sistema
+sigue siendo el de la fase 0, hasta que lo reemplace la prueba del
+instalador de verdad (F1-10 y F1-11).
+
 ## Cómo va
 
 1. **`instalar.sh`** (en el contenedor de Void, como root). Monta la raíz
@@ -26,22 +31,21 @@ trabajo `instalacion` de `.github/workflows/ci.yml`.
      `--post-copia` y convierte sus líneas `PULSO-PROGRESO` en la barra.
 3. **La `--post-copia` de prueba**: `post-copia-anfitrion.sh` (afuera:
    esquema del disco y `resolv.conf`) y `destino/post-copia.sh` (en el
-   chroot: restos de la live, machine-id, idioma, Plymouth, dracut, un
-   módulo DKMS que tarda a propósito, GRUB). `resolv.sh` y `esquema.sh`
+   chroot: restos de la live, machine-id, idioma, `pulso-plymouth`,
+   dracut, un módulo DKMS que tarda a propósito, GRUB). `resolv.sh` y
+   `esquema.sh`
    son las partes que también prueban F0-4 y F0-12 por separado.
 4. **`qemu-instalado.py`** (en el runner) arranca el disco: primero UEFI,
    después BIOS. En cada firmware, el agente del sistema instalado
-   (`destino/agente.sh`) hace cuatro arranques: kernel principal, kernel
-   de respaldo una sola vez (`grub-reboot`), vuelta al principal y otra
-   vez el respaldo. Con LUKS,
+   (`destino/agente.sh`) hace tres arranques: kernel principal, kernel de
+   respaldo una sola vez (`grub-reboot`) y vuelta al principal. Con LUKS,
    el programa escribe la clave por el teclado (lleva ñ y @, con las
-   posiciones del teclado latinoamericano) cuando ve el campo del tema de
-   Plymouth. También saca capturas seguidas de Plymouth a LightDM, para
-   ver si se asoma la consola de texto. Plymouth se cierra de dos formas
-   (notas 2.5): en los arranques 1 y 2 al final de la etapa 1 de runit,
-   en el 3 y el 4 lo cierra LightDM; así cada forma se ve con los dos
-   kernels. Pasa si alguna forma deja ver LightDM sin la consola en BIOS
-   y en UEFI; cuál conviene se decide en el informe, con varias corridas.
+   posiciones del teclado latinoamericano) cuando ve el campo de la
+   animación. Durante todo el arranque saca una captura tras otra y
+   `pruebas/fase1/pantalla.py` dice qué hay en cada una: la animación
+   tiene que verse con el fondo entero en los dos kernels, y de ahí a
+   LightDM no puede asomarse la consola de texto. Los cuadros que cuentan
+   quedan juntos en `transicion-FIRMWARE-ARRANQUE.jpg`.
 
 ## Cuando un arranque se traba
 
@@ -56,8 +60,8 @@ serie. Nada de esto existe en una instalación de verdad.
 
 Para probar de nuevo solo la instalación sin compilar todo, el flujo de
 trabajo se puede lanzar a mano (`workflow_dispatch`) con `reusar` (el
-número de una corrida cuya ISO y cuyo `pulso-calamares` sigan
-disponibles) y `esquemas` (por ejemplo `["luks"]`).
+número de una corrida cuya ISO y cuyos paquetes sigan disponibles) y
+`esquemas` (por ejemplo `["luks"]`).
 
 ## Qué no es como en una instalación de verdad
 
@@ -72,15 +76,10 @@ disponibles) y `esquemas` (por ejemplo `["luks"]`).
 - dracut `hostonly` mira el runner, no la máquina de QEMU: se agregan a
   mano los controladores de video y de disco de QEMU
   (`90-prueba-qemu.conf`).
-- El tema de Plymouth (`plymouth/`) es la vista previa aprobada (isotipo
-  con la luz que corre por la línea, destello y onda; pedido de la clave
-  con candado y puntos) llevada a capas: `generar.py` las dibuja desde
-  `marca/isotipo.png` y completa `pulso-prueba.script`. Pesa 1,6 MB (31
-  cuadros de la luz). Para probarlo sin QEMU: Plymouth con el
-  renderizador X11 en Xvfb (`plymouthd --no-daemon
-  --kernel-command-line="splash plymouth.ignore-serial-consoles"`,
-  `plymouth show-splash`, `plymouth ask-for-password`). El tema definitivo
-  (y bajar su memoria) es de la fase 1.
+- LightDM es el de Void, sin los ajustes de `pulso-desktop-xfce`: entre
+  la animación y la pantalla de inicio hay un momento en negro. La prueba
+  solo exige que no se vea la consola; el negro lo mide F1-4, que lleva
+  el escritorio de Pulso.
 - elogind y polkitd no tienen servicio de runit en el sistema instalado:
   los arranca D-Bus (`post-copia.sh`, 9b). Con los dos caminos, la copia
   de runit quedaba reintentando cada segundo.

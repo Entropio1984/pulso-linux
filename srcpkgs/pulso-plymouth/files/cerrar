@@ -1,0 +1,78 @@
+#!/bin/sh
+# Cierra la pantalla de arranque al final de la etapa 1 de runit
+# (core-services, 99-pulso-plymouth.sh): en Void no lo hace nadie más.
+#
+# Antes pasa a la consola 7, donde LightDM abre Xorg, y la deja vacía y del
+# color de la marca: entre la última imagen de Plymouth y la pantalla de
+# inicio no se ve negro ni el texto de la consola 1. Y va sin
+# --retain-splash: con esa opción la consola 1 queda en modo gráfico, y si
+# el escritorio no arranca no se ve nada en ella.
+#
+# Nada de esto puede frenar el arranque: todo lo que espera a Plymouth
+# tiene un límite.
+CONSOLA=/dev/tty7
+
+proceso=$(cat /run/plymouth/pid 2> /dev/null)
+if [ -z "$proceso" ] || [ ! -d "/proc/$proceso" ]; then
+	exit 0
+fi
+
+# ¿Va a arrancar una pantalla de inicio? La carpeta de servicios se elige
+# como en la etapa 2: puede nombrarla una palabra de la línea del kernel
+# (single, por ejemplo).
+con_escritorio() {
+	nivel=default
+	# shellcheck disable=SC2013 # palabras, no renglones
+	for palabra in $(cat /proc/cmdline); do
+		[ ! -d "/etc/runit/runsvdir/$palabra" ] || nivel=$palabra
+	done
+	for gestor in lightdm sddm; do
+		servicio=/etc/runit/runsvdir/$nivel/$gestor
+		[ ! -e "$servicio" ] || [ -e "$servicio/down" ] || return 0
+	done
+	return 1
+}
+
+mostrar() { timeout 2 chvt "${CONSOLA#/dev/tty}"; }
+
+# Enciende la consola si estaba apagada, le pone #070B1A al color 0, borra
+# y esconde el cursor. El punto, del color del fondo, es para el kernel:
+# no dibuja su consola sobre la pantalla gráfica hasta que alguien escribe
+# algo en ella.
+pintar() { printf '\033[13]\033]P0070b1a\033[30m.\033[2J\033[?25l' > "$CONSOLA"; }
+
+# Mientras anima usa solo el procesador que sobra (módulo 46pulso-plymouth
+# de dracut). Ahora se lo está esperando.
+renice -n 0 -p "$proceso" > /dev/null
+
+# Sin pantalla de inicio, o sin animación, lo que hay que ver es la
+# consola 1, y Plymouth la deja como estaba.
+tapada=
+if tr ' ' '\n' < /proc/cmdline | grep -qx splash && con_escritorio; then
+	tapada=si
+	printf '\033[2J' > "$CONSOLA"
+	mostrar
+	# Plymouth suelta la gráfica al dejar de verse. Hasta entonces, el
+	# kernel no puede cambiarle los colores a la consola.
+	sleep 0.1
+	pintar
+fi
+
+colgado=
+if ! timeout 5 plymouth quit; then
+	colgado=si
+	kill -9 "$proceso"
+fi
+i=0
+while [ -d "/proc/$proceso" ] && [ "$i" -lt 40 ]; do
+	sleep 0.05
+	i=$((i + 1))
+done
+
+if [ -n "$tapada" ]; then
+	# Colgado, tampoco dejó pasar a la consola 7.
+	[ -z "$colgado" ] || mostrar
+	# Con algunas gráficas, lo que se pintó antes de que Plymouth terminara
+	# se pierde.
+	pintar
+fi

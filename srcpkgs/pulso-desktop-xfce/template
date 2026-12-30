@@ -9,7 +9,7 @@ version=0.1.0
 revision=1
 depends="pulso-base>=0.1.0 pulso-artwork>=0.1.0
  xorg-minimal xorg-input-drivers xorg-video-drivers xf86-video-intel
- xf86-video-vesa xf86-video-fbdev mesa-dri setxkbmap xauth
+ xf86-video-vesa xf86-video-fbdev mesa-dri setxkbmap xauth xsetroot
  lightdm lightdm-gtk-greeter accountsservice
  xfce4-session xfce4-settings xfce4-panel xfwm4 xfdesktop xfce4-appfinder
  xfce4-terminal xfce4-notifyd xfce4-power-manager xfce4-screensaver
@@ -39,6 +39,7 @@ do_install() {
 
 	# Pantalla de inicio. Lo que alguien ponga en /etc/lightdm gana.
 	vinstall ${FILESDIR}/lightdm.conf 644 usr/share/lightdm/lightdm.conf.d 50-pulso.conf
+	vinstall ${FILESDIR}/fondo-inicio 755 usr/libexec/pulso
 	vinstall ${FILESDIR}/greeter.conf 644 usr/share/lightdm/lightdm-gtk-greeter.conf.d 50-pulso.conf
 	vinstall ${FILESDIR}/lightdm-servicio.conf 644 etc/sv/lightdm conf
 

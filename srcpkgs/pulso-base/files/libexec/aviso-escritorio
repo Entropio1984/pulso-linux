@@ -1,0 +1,134 @@
+#!/bin/sh
+# Qué hacer si el escritorio no llega. Lo corre el servicio
+# pulso-desktop-check, una vez por arranque.
+#
+# Cuando falla el video, la pantalla de inicio se queda esperando a la
+# gráfica, o se cae y vuelve a empezar, y en el monitor no hay nada que lo
+# diga. Esto espera a que haya una sesión gráfica (la pantalla de inicio
+# también lo es). Si no la hay:
+#
+#   a los 20 segundos   si ningún controlador se hizo cargo de la gráfica,
+#                       pasa al modo gráfico seguro y arranca de nuevo la
+#                       pantalla de inicio. Las que el kernel no conoce ya
+#                       empezaron así (libexec/video); estas son las que
+#                       tienen controlador y les falla
+#   al minuto           muestra la consola 1, con un aviso que dice qué
+#                       pasa y qué hacer
+#
+# PULSO_* reemplaza rutas y tiempos en las pruebas.
+SERVICIOS=${PULSO_SERVICIOS:-/var/service}
+RUN=${PULSO_RUN:-/run}
+DRI=${PULSO_DRI:-/dev/dri}
+ESPERA=${PULSO_ESPERA:-20}
+TTY1=${PULSO_TTY1:-/dev/tty1}
+IDIOMA=${PULSO_LOCALE:-/etc/locale.conf}
+
+gestor=
+for g in lightdm sddm; do
+	[ ! -e "$SERVICIOS/$g" ] || [ -e "$SERVICIOS/$g/down" ] || gestor=$SERVICIOS/$g
+done
+# Sin pantalla de inicio no hay nada que esperar.
+[ -n "$gestor" ] || exit 0
+
+ahora() { cut -d. -f1 /proc/uptime; }
+
+sesion_grafica() {
+	for s in $(timeout 5 loginctl list-sessions --no-legend 2> /dev/null | awk '{ print $1 }'); do
+		case $(timeout 5 loginctl show-session "$s" -p Type --value 2> /dev/null) in
+			x11|wayland) return 0 ;;
+		esac
+	done
+	return 1
+}
+
+# Espera a una sesión gráfica que dure: tres miradas seguidas, porque si
+# Xorg se cae y vuelve a empezar también hay una, cada vez por un momento.
+# Deja en "caidas" las veces que la pantalla de inicio arrancó de nuevo.
+llega() { # SEGUNDOS
+	seguidas=0 caidas=0
+	proceso=$(cat "$gestor/supervise/pid" 2> /dev/null)
+	limite=$(($(ahora) + $1))
+	while [ "$(ahora)" -lt "$limite" ]; do
+		sleep "${PULSO_PAUSA:-2}"
+		if sesion_grafica; then seguidas=$((seguidas + 1)); else seguidas=0; fi
+		[ "$seguidas" -lt 3 ] || return 0
+		p=$(cat "$gestor/supervise/pid" 2> /dev/null)
+		[ "$p" = "$proceso" ] || caidas=$((caidas + 1))
+		proceso=$p
+	done
+	return 1
+}
+
+! llega "$ESPERA" || exit 0
+
+MODO=normal
+# shellcheck disable=SC1091 # lo escribe la etapa 1
+[ ! -r "$RUN/pulso/video" ] || . "$RUN/pulso/video"
+if [ "$MODO" = normal ] && ! ls "$DRI"/card* > /dev/null 2>&1; then
+	echo "ningún controlador maneja la gráfica: se pasa al modo gráfico seguro"
+	"${0%/*}/video" seguro sin-respuesta
+	MODO=seguro
+	sv restart "$gestor"
+	! llega "$ESPERA" || exit 0
+fi
+! llega $((ESPERA * 2)) || exit 0
+
+echo "no hay una sesión gráfica: aviso en la consola 1 (modo $MODO, $caidas caídas)"
+cae=
+if [ "$caidas" -ge 5 ]; then
+	cae=si
+	# Cada intento de Xorg se lleva la pantalla, y el aviso no se podría
+	# leer. En el próximo arranque vuelve a probar.
+	sv down "$gestor"
+fi
+
+# Un servicio no tiene el idioma de nadie: va el del sistema.
+# shellcheck disable=SC1090
+[ ! -r "$IDIOMA" ] || . "$IDIOMA"
+export LANG
+# shellcheck disable=SC2034 # la usa texto.sh
+TEXTOS=pulso-base
+# shellcheck source=../texto.sh
+. "${PULSO_TEXTO:-/usr/share/pulso/texto.sh}"
+
+parrafo() { printf '%s\n\n' "$1"; }
+aviso() {
+	printf '\n\033[1m'
+	if [ -n "$cae" ]; then
+		parrafo "$(_ 'El escritorio no pudo arrancar.')"
+	else
+		parrafo "$(_ 'El escritorio está tardando en aparecer.')"
+	fi
+	printf '\033[0m'
+	if [ "$MODO" = seguro ]; then
+		parrafo "$(_ 'El modo gráfico seguro ya está puesto. Lo que falló quedó anotado en\n/var/log/Xorg.0.log y en la carpeta /var/log/lightdm.')"
+	elif [ -n "$cae" ]; then
+		parrafo "$(_ 'Reinicia el equipo con Ctrl+Alt+Supr y elige el modo gráfico seguro en el\nmenú de arranque.')"
+	else
+		parrafo "$(_ 'Si sigue así dentro de un minuto, reinicia el equipo con Ctrl+Alt+Supr y\nelige el modo gráfico seguro en el menú de arranque.')"
+	fi
+	parrafo "$(_ 'También puedes entrar aquí, sin escritorio, con tu usuario y tu contraseña.')"
+}
+
+# Escribe en la consola 1 lo que le llega, y debajo vuelve a pedir el
+# usuario. Si ya hay alguien adentro, no le borra nada ni lo saca.
+en_consola_1() {
+	login=$SERVICIOS/agetty-tty1
+	if grep -qsx agetty "/proc/$(cat "$login/supervise/pid" 2> /dev/null)/comm"; then
+		{ printf '\033[H\033[2J'; cat; } > "$TTY1"
+		sv restart "$login"
+	else
+		cat > "$TTY1"
+	fi
+}
+
+aviso | en_consola_1
+# Si la persona ya se fue a otra consola, se queda en ella.
+[ "$(fgconsole)" != 7 ] || timeout 5 chvt 1
+# Enciende la pantalla, si estaba apagada, y muestra el cursor.
+printf '\033[13]\033[?25h' > "$TTY1"
+
+# Si al final llega, el aviso sobra.
+if [ -z "$cae" ] && llega 600; then
+	en_consola_1 < /dev/null
+fi
