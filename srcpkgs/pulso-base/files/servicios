@@ -1,0 +1,9 @@
+dbus
+NetworkManager
+chronyd
+socklog-unix
+nanoklogd
+pulso-zram
+pulso-earlyoom
+pulso-trim
+pulso-cleanup

@@ -1,0 +1,139 @@
+#!/bin/sh
+# Elige cómo se dibuja la pantalla. Corre en la etapa 1 de runit, antes de
+# udev, que es quien carga los controladores (core-services,
+# 01-pulso-video.sh).
+#
+#   normal   cada gráfica con su controlador
+#   seguro   sin controladores: Xorg dibuja en lo que dejó el firmware
+#            (UEFI, GRUB) o, si no dejó nada, con la BIOS de la tarjeta
+#
+# Manda pulso.video=normal o pulso.video=seguro en la línea del kernel. Si
+# no está, el modo es normal, con dos excepciones:
+#  - la gráfica principal es una NVIDIA con la que nouveau no llega al
+#    escritorio. En un portátil con Intel o AMD manejando la pantalla y
+#    una NVIDIA aparte, nouveau carga: es el que sabe apagarla;
+#  - este kernel no trae controlador para ninguna gráfica del equipo (VIA,
+#    SiS, una Intel más nueva que el kernel). LightDM lo esperaría para
+#    siempre, con la pantalla en negro.
+#
+# Deja en /run/pulso, que se vuelve a crear en cada arranque:
+#   video          lo que decidió y por qué (variables de sh)
+#   xorg.conf      lo que carga Xorg (enlace en su xorg.conf.d)
+#   lightdm.conf   lo que carga LightDM (enlace en su lightdm.conf.d)
+# Los dos últimos existen siempre, con solo un comentario en modo normal:
+# así nunca hay un enlace roto. En modo seguro frena además a los
+# controladores (/run/modprobe.d) y a la suspensión (/run/elogind).
+#
+# PULSO_* reemplaza las rutas en las pruebas.
+SYS=${PULSO_SYS:-/sys}
+CMDLINE=${PULSO_CMDLINE:-/proc/cmdline}
+RUN=${PULSO_RUN:-/run}
+DATOS=${PULSO_DATOS:-/usr/share/pulso/video}
+MODULOS=${PULSO_MODULOS:-/usr/lib/modules/$(uname -r)}
+
+# Valor de NOMBRE=valor en la línea del kernel; manda el último.
+parametro() {
+	tr ' ' '\n' < "$CMDLINE" | sed -n "s/^$1=//p" | tail -n 1
+}
+
+# El chip, según la base de datos de lspci: "GK107 [GeForce GT 740]".
+chip_de() { # RANURA
+	timeout 5 lspci -mm -s "$1" 2>/dev/null |
+		awk -F'"' 'NR == 1 { split($6, p, " "); print p[1] }' | tr -cd 'A-Za-z0-9_+-'
+}
+
+# La misma tabla de Lázaro Linux (lazaro-graficas).
+generacion() { # CHIP
+	case $1 in
+		TU*|GA*|GH*|AD*|GB*) echo moderna ;;
+		GV*) echo volta ;;
+		GP*) echo pascal ;;
+		GM*) echo maxwell ;;
+		GK*) echo kepler ;;
+		GF*) echo fermi ;;
+		# De 2003 a 2006 (GeForce FX, 6 y 7 y sus integradas). Van antes que
+		# Tesla porque sus nombres también empiezan con NV, G o C.
+		NV[0-4]*|G7[0-9]*|C5[0-9]*|C6[0-9]*|C73*|MCP5[0-9]*|MCP6[0-9]*|MCP73*) echo anterior ;;
+		NV*|G[0-9]*|GT2*|MCP*|C[0-9]*) echo tesla ;;
+		*) echo desconocida ;;
+	esac
+}
+
+con_modulo_nvidia() {
+	find "$MODULOS" -name 'nvidia.ko*' 2>/dev/null | grep -q .
+}
+
+# ¿Este kernel trae un controlador de video para esa gráfica? Los de
+# framebuffer (viafb, sisfb) no cuentan: elogind solo mira los DRM.
+con_controlador() { # CARPETA EN /sys
+	# La de las máquinas virtuales con virtio se anuncia como un
+	# dispositivo virtio cualquiera; el controlador aparece después.
+	[ "$(cat "$1/vendor")" != 0x1af4 ] || return 0
+	for m in $(modprobe -R "$(cat "$1/modalias")" 2>/dev/null); do
+		case $(modinfo -F filename "$m" 2>/dev/null) in
+			*/gpu/drm/*) return 0 ;;
+		esac
+	done
+	return 1
+}
+
+# Dice modo y motivo.
+elegir() {
+	case $(parametro pulso.video) in
+		normal) echo normal pedido; return ;;
+		seguro) echo seguro pedido; return ;;
+	esac
+	# Con nomodeset ningún controlador maneja la pantalla.
+	if tr ' ' '\n' < "$CMDLINE" | grep -qx nomodeset; then
+		echo seguro nomodeset
+		return
+	fi
+	graficas=0 manejables=0
+	for d in "$SYS"/bus/pci/devices/*; do
+		case $(cat "$d/class" 2>/dev/null) in
+			0x0300*|0x0302*|0x0380*) ;;
+			*) continue ;;
+		esac
+		graficas=$((graficas + 1))
+		! con_controlador "$d" || manejables=$((manejables + 1))
+		[ "$(cat "$d/boot_vga" 2>/dev/null)" = 1 ] || continue
+		[ "$(cat "$d/vendor")" = 0x10de ] || continue
+		chip=$(chip_de "${d##*/}")
+		gen=$(generacion "$chip")
+		case $gen in
+			# Kepler se cuelga con nouveau (visto en una GT 740). Las
+			# anteriores a 2006 y las que no se reconocen no se probaron.
+			kepler|anterior|desconocida)
+				if ! con_modulo_nvidia; then
+					echo "seguro $gen-${chip:-sin-nombre}"
+					return
+				fi ;;
+		esac
+	done
+	if [ "$graficas" -gt 0 ] && [ "$manejables" -eq 0 ]; then
+		echo seguro sin-controlador
+	else
+		echo normal nada-que-evitar
+	fi
+}
+
+mkdir -p "$RUN/pulso" "$RUN/modprobe.d" "$RUN/elogind/sleep.conf.d"
+echo "# Modo normal: Xorg elige solo." > "$RUN/pulso/xorg.conf"
+echo "# Modo normal: LightDM espera a que la gráfica esté lista." > "$RUN/pulso/lightdm.conf"
+
+read -r modo motivo <<FIN
+$(elegir)
+FIN
+printf 'MODO=%s\nMOTIVO=%s\n' "$modo" "$motivo" > "$RUN/pulso/video"
+
+if [ "$modo" = seguro ]; then
+	cp "$DATOS/sin-controladores.conf" "$RUN/modprobe.d/pulso-video.conf"
+	if [ -e "$SYS/class/graphics/fb0" ]; then
+		cp "$DATOS/xorg-fbdev.conf" "$RUN/pulso/xorg.conf"
+	else
+		cp "$DATOS/xorg-vesa.conf" "$RUN/pulso/xorg.conf"
+	fi
+	cp "$DATOS/lightdm-seguro.conf" "$RUN/pulso/lightdm.conf"
+	cp "$DATOS/sin-suspender.conf" "$RUN/elogind/sleep.conf.d/pulso-video.conf"
+fi
+echo "$modo ($motivo)"

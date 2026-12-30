@@ -1,0 +1,9 @@
+NAME="Pulso Linux"
+PRETTY_NAME="Pulso Linux"
+ID=pulso
+ID_LIKE=void
+HOME_URL="https://github.com/Entropio1984/pulso-linux"
+SUPPORT_URL="https://github.com/Entropio1984/pulso-linux/issues"
+BUG_REPORT_URL="https://github.com/Entropio1984/pulso-linux/issues"
+LOGO=pulso-linux
+ANSI_COLOR="1;38;2;37;99;235"

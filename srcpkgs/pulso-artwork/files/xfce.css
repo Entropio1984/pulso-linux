@@ -1,0 +1,20 @@
+/* La barra de XFCE y el menú de Whisker, que GTK no conoce. La barra no
+ * lleva borde: varias de sus piezas son ventanas aparte y lo repetirían. */
+.xfce4-panel.background { background-color: rgba(7, 11, 26, 0.94); color: #e8ecf8; }
+
+.xfce4-panel button { border: none; border-radius: 6px; background: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; color: #e8ecf8; }
+.xfce4-panel button:hover { background-color: rgba(255, 255, 255, 0.09); }
+.xfce4-panel button:active, .xfce4-panel button:checked { background-color: rgba(255, 255, 255, 0.15); }
+
+/* La ventana activa lleva una línea con el degradado de la marca. */
+.xfce4-panel .tasklist button { margin: 0 1px; padding: 0 6px; }
+.xfce4-panel .tasklist button:checked { background-image: linear-gradient(to right, #00d4ff, #2563eb 50%, #7c3aed); background-size: 100% 2px; background-position: bottom; background-repeat: no-repeat; }
+
+.xfce4-panel #clock-button { padding: 0 8px; }
+
+.whiskermenu#whiskermenu-window frame > border { border-color: rgba(255, 255, 255, 0.1); }
+.whiskermenu .profile-username { font-weight: 600; }
+.whiskermenu .launchers, .whiskermenu .launchers-pane, .whiskermenu scrolledwindow { background-color: transparent; border: none; }
+.whiskermenu .category-button { border: none; border-radius: 6px; background: none; box-shadow: none; padding: 4px 8px; }
+.whiskermenu .category-button:hover { background-color: rgba(255, 255, 255, 0.09); }
+.whiskermenu .category-button:checked { background-color: #2563eb; color: white; }

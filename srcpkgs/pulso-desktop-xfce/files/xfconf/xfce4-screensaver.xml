@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pantalla en negro, sin animaciones: en un equipo viejo gastan
+     procesador y batería sin que nadie las vea. -->
+<channel name="xfce4-screensaver" version="1.0">
+  <property name="saver" type="empty">
+    <property name="mode" type="int" value="0"/>
+    <property name="idle-activation" type="empty">
+      <property name="delay" type="int" value="15"/>
+    </property>
+  </property>
+</channel>

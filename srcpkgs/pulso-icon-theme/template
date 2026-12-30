@@ -1,0 +1,26 @@
+# Template file for 'pulso-icon-theme'
+#
+# Los iconos de Pulso: elementary-xfce con las carpetas en el azul de la
+# marca (files/iconos.py). Va aparte de pulso-artwork porque pesa más y
+# cambia mucho menos.
+pkgname=pulso-icon-theme
+version=0.22
+revision=1
+hostmakedepends="librsvg-utils python3"
+depends="adwaita-icon-theme hicolor-icon-theme"
+short_desc="Icon theme for Pulso Linux, based on elementary-xfce"
+maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
+license="GPL-3.0-or-later, CC-BY-SA-4.0"
+homepage="https://github.com/shimmerproject/elementary-xfce"
+distfiles="https://github.com/shimmerproject/elementary-xfce/archive/refs/tags/v${version}.tar.gz"
+checksum=0be90252c4bf8e06bbca16ef376bd1d7891f3353a5145289bff8a48563568259
+
+do_build() {
+	python3 "${FILESDIR}/iconos.py" elementary-xfce pulso
+}
+
+do_install() {
+	vmkdir usr/share/icons/Pulso
+	vcopy "pulso/*" usr/share/icons/Pulso
+	vlicense AUTHORS
+}

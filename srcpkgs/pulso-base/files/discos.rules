@@ -1,0 +1,3 @@
+# BFQ en los discos mecánicos: el equipo sigue respondiendo mientras algo
+# lee o copia mucho. En los SSD queda el que elige el kernel.
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"

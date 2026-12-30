@@ -1,0 +1,56 @@
+# Template file for 'pulso-desktop-xfce'
+#
+# El escritorio XFCE con los ajustes de Pulso (docs/notas-fase-1.md,
+# sección 3). Aquí va lo que hace falta para que ande. Los programas que
+# alguien puede querer quitar (Firefox, mpv, el visor de PDF) van sueltos
+# en la lista de la ISO: xbps no deja quitar una dependencia.
+pkgname=pulso-desktop-xfce
+version=0.1.0
+revision=1
+depends="pulso-base>=0.1.0 pulso-artwork>=0.1.0
+ xorg-minimal xorg-input-drivers xorg-video-drivers xf86-video-intel
+ xf86-video-vesa xf86-video-fbdev mesa-dri setxkbmap xauth
+ lightdm lightdm-gtk-greeter accountsservice
+ xfce4-session xfce4-settings xfce4-panel xfwm4 xfdesktop xfce4-appfinder
+ xfce4-terminal xfce4-notifyd xfce4-power-manager xfce4-screensaver
+ xfce4-pulseaudio-plugin xfce4-whiskermenu-plugin xfce4-taskmanager
+ xfce-polkit xcape Thunar thunar-volman tumbler
+ network-manager-applet pavucontrol gvfs gvfs-mtp udisks2 upower
+ gnome-keyring xdg-user-dirs xdg-utils dejavu-fonts-ttf font-inter"
+short_desc="Pulso Linux XFCE desktop"
+maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/Entropio1984/pulso-linux"
+conf_files="/etc/sv/lightdm/conf"
+
+do_install() {
+	local f
+
+	# Los ajustes van en la carpeta de Pulso, que XFCE lee antes que
+	# /etc/xdg (pulso-base la pone en XDG_CONFIG_DIRS).
+	for f in ${FILESDIR}/xfconf/*.xml; do
+		vinstall "$f" 644 etc/xdg/pulso/xfce4/xfconf/xfce-perchannel-xml
+	done
+	vinstall ${FILESDIR}/helpers.rc 644 etc/xdg/pulso/xfce4
+	vinstall ${FILESDIR}/mimeapps.list 644 etc/xdg/pulso xfce-mimeapps.list
+	for f in ${FILESDIR}/autostart/*.desktop; do
+		vinstall "$f" 644 etc/xdg/autostart
+	done
+
+	# Pantalla de inicio. Lo que alguien ponga en /etc/lightdm gana.
+	vinstall ${FILESDIR}/lightdm.conf 644 usr/share/lightdm/lightdm.conf.d 50-pulso.conf
+	vinstall ${FILESDIR}/greeter.conf 644 usr/share/lightdm/lightdm-gtk-greeter.conf.d 50-pulso.conf
+	vinstall ${FILESDIR}/lightdm-servicio.conf 644 etc/sv/lightdm conf
+
+	# Modo gráfico seguro: Xorg y LightDM no miran /run. La etapa 1 escribe
+	# siempre los dos archivos (/usr/libexec/pulso/video, de pulso-base).
+	# Los paquetes de Void no pueden traer nada en /etc/X11/xorg.conf.d.
+	vmkdir usr/share/X11/xorg.conf.d
+	ln -s /run/pulso/xorg.conf ${DESTDIR}/usr/share/X11/xorg.conf.d/10-pulso-video.conf
+	ln -s /run/pulso/lightdm.conf ${DESTDIR}/usr/share/lightdm/lightdm.conf.d/60-pulso-video.conf
+
+	vinstall ${FILESDIR}/servicios 644 usr/share/pulso/servicios pulso-desktop-xfce
+
+	# Fondo de fábrica (INSTALL).
+	vinstall ${FILESDIR}/xbps-fondo.conf 644 etc/xbps.d 20-pulso-xfce.conf
+}

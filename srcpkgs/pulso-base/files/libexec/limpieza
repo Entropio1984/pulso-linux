@@ -1,0 +1,14 @@
+#!/bin/sh
+# Lo que se junta en el disco y nadie vuelve a usar (servicio
+# pulso-cleanup). /tmp se vacía en cada arranque (05-pulso-tmp.sh).
+
+# Paquetes bajados de versiones que ya no están. Si hay otro xbps abierto
+# no lo espera: queda para la próxima semana.
+if flock -n /var/db/xbps/lock true; then
+	xbps-remove -yO
+else
+	echo "xbps está en uso: los paquetes bajados quedan para la próxima"
+fi
+
+find /var/tmp -xdev -mindepth 1 -type f -mtime +30 -delete
+find /var/tmp -xdev -mindepth 1 -type d -empty -mtime +30 -delete

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-terminal" version="1.0">
+  <property name="misc-default-geometry" type="string" value="100x28"/>
+  <property name="scrolling-lines" type="uint" value="10000"/>
+  <property name="font-use-system" type="bool" value="true"/>
+  <property name="color-foreground" type="string" value="#E8ECF8"/>
+  <property name="color-background" type="string" value="#0A1023"/>
+  <property name="color-cursor" type="string" value="#00D4FF"/>
+  <property name="color-cursor-use-default" type="bool" value="false"/>
+  <property name="color-palette" type="string" value="#17213F;#F87171;#4ADE80;#FBBF24;#60A5FA;#C084FC;#22D3EE;#D6DEF5;#5B6B95;#FCA5A5;#86EFAC;#FDE68A;#93C5FD;#D8B4FE;#67E8F9;#FFFFFF"/>
+</channel>

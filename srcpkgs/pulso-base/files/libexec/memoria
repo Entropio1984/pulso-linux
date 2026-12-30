@@ -1,0 +1,28 @@
+#!/bin/sh
+# Lo de la memoria que no se puede escribir en un archivo de sysctl:
+# porque está en /sys o porque depende de la RAM del equipo. Corre en la
+# etapa 1 de runit (core-services, 09-pulso-memoria.sh).
+#
+# PULSO_* reemplaza las rutas en las pruebas.
+CONF=${PULSO_CONF:-/etc/pulso/memoria.conf}
+SYS=${PULSO_SYS:-/sys}
+PROC=${PULSO_PROC:-/proc}
+# shellcheck disable=SC1090
+[ ! -r "$CONF" ] || . "$CONF"
+
+poner() { # ARCHIVO VALOR
+	[ ! -w "$1" ] || echo "$2" > "$1"
+}
+
+poner "$SYS/kernel/mm/lru_gen/min_ttl_ms" "${MEMORIA_RECIENTE:-1000}"
+
+# Cuánto se puede juntar en la RAM antes de escribirlo al disco. De
+# fábrica es un 20 % de ella: al copiar a un USB lento, el escritorio se
+# traba hasta que termina. Aquí es 1/32, entre 48 y 512 MiB, y empieza a
+# escribir desde un tercio de eso.
+ram=$(awk '/^MemTotal:/ { print int($2 / 1024) }' "$PROC/meminfo")
+tope=$((ram / 32))
+[ "$tope" -ge 48 ] || tope=48
+[ "$tope" -le 512 ] || tope=512
+poner "$PROC/sys/vm/dirty_background_bytes" $((tope * 1048576 / 3))
+poner "$PROC/sys/vm/dirty_bytes" $((tope * 1048576))

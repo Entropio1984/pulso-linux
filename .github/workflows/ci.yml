@@ -117,7 +117,7 @@ jobs:
         run: |
           bash ci/liberar-disco.sh
           ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git sudo curl &&
-            bash ci/xbps-src.sh ${{ matrix.paquete }}'
+            bash ci/xbps-src.sh ${{ matrix.antes }} ${{ matrix.paquete }}'
           # salida/ la creó el contenedor (root y builder).
           sudo chown -R "$(id -u):$(id -g)" "$BINPKGS"
       - name: Anotar de qué plantilla salieron
@@ -212,6 +212,94 @@ jobs:
           [ -s salida/publicado/publicado.json ] || exit 0
           ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash python3 openssl void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
             bash pruebas/fase1/instalar-publicado.sh '"$REPO_URL"' repo/pulso.pub.pem salida/publicado'
+
+  limpio:
+    name: Paquetes de Pulso en un Void limpio (F1-3)
+    needs: paquetes
+    if: ${{ !cancelled() && needs.paquetes.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: paquetes-pulso-*
+          path: salida/paquetes
+      - name: Lo que decide pulso-base, con equipos simulados
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash diffutils snooze &&
+            bash pruebas/fase1/piezas-base.sh'
+      - name: Instalar, actualizar base-files y buscar archivos repetidos
+        if: always()
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash python3 git xtools tar zstd &&
+            bash pruebas/fase1/f1-3-paquetes.sh salida/paquetes'
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-limpio
+          path: salida/pruebas/
+
+  sistema:
+    name: Sistema en marcha y XFCE (F1-4, F1-5)
+    needs: paquetes
+    if: ${{ !cancelled() && needs.paquetes.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: paquetes-pulso-*
+          path: salida/paquetes
+      - name: Armar el disco
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash e2fsprogs util-linux &&
+            bash pruebas/fase1/sistema/imagen.sh salida/paquetes'
+          # salida/ la creó el contenedor (root); QEMU corre como el usuario del runner.
+          sudo chown -R "$(id -u):$(id -g)" salida
+      - name: Instalar QEMU y activar KVM
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 ovmf imagemagick
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Arrancarlo normal y en modo gráfico seguro
+        run: |
+          printf '%s\n' normal seguro-bios seguro-uefi | xargs -P 3 -I CASO sh -c '
+            mkdir -p salida/pruebas/f1-4-CASO
+            python3 pruebas/fase1/f1-4-qemu.py --sistema salida/sistema --caso CASO \
+              --salida salida/pruebas/f1-4-CASO > salida/pruebas/f1-4-CASO/registro.txt 2>&1' || estado=1
+          for r in salida/pruebas/f1-4-*/registro.txt; do
+            echo "::group::$(basename "$(dirname "$r")")"
+            cat "$r"
+            echo "::endgroup::"
+          done
+          grep -h -E '^((NO )?PASA|DATO):' salida/pruebas/f1-4-*/registro.txt
+          exit "${estado:-0}"
+      - name: Capturas en el registro
+        if: always()
+        run: |
+          for png in salida/pruebas/f1-4-*/*.png; do
+            [ -f "$png" ] || continue
+            echo "=== captura $(basename "$(dirname "$png")")-$(basename "$png" .png).jpg ==="
+            convert "$png" -resize '1280x>' -quality 80 jpg:- | base64 -w 200
+            echo "=== fin de la captura ==="
+          done
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-sistema
+          path: |
+            salida/pruebas/
+            salida/sistema/initramfs.txt
 
   xbps:
     name: xbps y pruebas sueltas (F0-4, F0-7, F0-8, F0-12, F0-13)

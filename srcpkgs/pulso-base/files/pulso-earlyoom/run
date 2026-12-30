@@ -1,0 +1,9 @@
+#!/bin/sh
+exec 2>&1
+[ ! -r /etc/pulso/memoria.conf ] || . /etc/pulso/memoria.conf
+# Los nombres son los que ve el kernel, cortados a 15 letras. Primero, las
+# pestañas del navegador; por último, lo que dejaría sin escritorio o una
+# actualización a medias.
+exec earlyoom -r 0 -m "${EARLYOOM_RAM:-5}" -s "${EARLYOOM_INTERCAMBIO:-10}" \
+	--prefer '^(Web Content|Isolated Web Co|Isolated Servic|chrome|chromium|electron)$' \
+	--avoid '^(runsvdir|runsv|udevd|dbus-daemon|elogind|lightdm|sddm|Xorg|Xwayland|xfce4-session|xfwm4|xfce4-panel|lxqt-session|openbox|startplasma.*|kwin_.*|plasmashell|pipewire|wireplumber|NetworkManager|xbps-.*|dkms|dracut|calamares)$'

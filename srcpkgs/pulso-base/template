@@ -1,0 +1,89 @@
+# Template file for 'pulso-base'
+#
+# La configuración del sistema de Pulso Linux, igual en la live y en el
+# instalado (docs/notas-fase-1.md, sección 3). Ningún archivo es de otro
+# paquete: xbps no siempre avisa cuando dos traen el mismo. Lo que se
+# puede cambiar a mano va en conf_files, para que una actualización lo
+# respete.
+pkgname=pulso-base
+version=0.1.0
+revision=1
+# Lo que el sistema instalado necesita aunque también lo use el
+# instalador va nombrado aquí: si solo dependiera de él, se iría al
+# quitarlo (GRUB, cryptsetup, dosfstools...).
+depends="dracut plymouth zstd grub grub-i386-efi grub-x86_64-efi efibootmgr
+ os-prober cryptsetup e2fsprogs dosfstools pciutils kmod util-linux
+ dbus elogind polkit NetworkManager chrony socklog-void snooze zramen
+ earlyoom pipewire wireplumber alsa-pipewire libspa-bluetooth rtkit"
+short_desc="Pulso Linux system configuration"
+maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/Entropio1984/pulso-linux"
+conf_files="/etc/pulso/memoria.conf /etc/xbps.d/*.conf
+ /etc/elogind/logind.conf.d/50-pulso.conf"
+
+do_install() {
+	local f
+
+	# Nombre del sistema (INSTALL lo pone en su lugar).
+	vinstall ${FILESDIR}/os-release 644 usr/share/pulso
+	vinstall ${FILESDIR}/issue 644 usr/share/pulso
+
+	# Repositorios, recorte y clave. Los de Void reemplazan a los del mismo
+	# nombre en /usr/share/xbps.d.
+	for f in ${FILESDIR}/xbps.d/*.conf; do
+		vinstall "$f" 644 etc/xbps.d
+	done
+	# "if" y no "||": en xbps-src vinstall es un alias de dos órdenes, y el
+	# "||" frenaría solo la primera.
+	for f in ${FILESDIR}/claves/*.plist; do
+		if [ -e "$f" ]; then
+			vinstall "$f" 644 var/db/xbps/keys
+		fi
+	done
+
+	# Arranque.
+	vinstall ${FILESDIR}/dracut.conf 644 usr/lib/dracut/dracut.conf.d 50-pulso.conf
+	vmkdir usr/lib/dracut/modules.d
+	vcopy ${FILESDIR}/dracut/90pulso-video usr/lib/dracut/modules.d
+	for f in ${FILESDIR}/core-services/*.sh; do
+		vinstall "$f" 644 etc/runit/core-services
+	done
+	vmkdir usr/share/pulso/video
+	vcopy "${FILESDIR}/video/*" usr/share/pulso/video
+
+	# Programas internos y servicios.
+	for f in ${FILESDIR}/libexec/*; do
+		vinstall "$f" 755 usr/libexec/pulso
+	done
+	for f in pulso-zram pulso-earlyoom pulso-trim pulso-cleanup; do
+		vsv $f
+	done
+	# Los que arrancan en un equipo con Pulso. Cada paquete agrega su lista.
+	vinstall ${FILESDIR}/servicios 644 usr/share/pulso/servicios pulso-base
+
+	# Memoria y discos.
+	vinstall ${FILESDIR}/memoria.conf 644 etc/pulso
+	vinstall ${FILESDIR}/sysctl.conf 644 usr/lib/sysctl.d 50-pulso.conf
+	vinstall ${FILESDIR}/discos.rules 644 usr/lib/udev/rules.d 60-pulso-discos.rules
+
+	# Sonido: un solo arranque de pipewire levanta wireplumber y el
+	# servidor de PulseAudio. Son los enlaces del manual de Void.
+	vmkdir etc/xdg/autostart
+	ln -s /usr/share/applications/pipewire.desktop ${DESTDIR}/etc/xdg/autostart/
+	vmkdir etc/pipewire/pipewire.conf.d
+	ln -s /usr/share/examples/wireplumber/10-wireplumber.conf \
+		/usr/share/examples/pipewire/20-pipewire-pulse.conf \
+		${DESTDIR}/etc/pipewire/pipewire.conf.d/
+	vmkdir etc/alsa/conf.d
+	ln -s /usr/share/alsa/alsa.conf.d/50-pipewire.conf \
+		/usr/share/alsa/alsa.conf.d/99-pipewire-default.conf \
+		${DESTDIR}/etc/alsa/conf.d/
+
+	# Sesiones y escritorios.
+	vinstall ${FILESDIR}/elogind.conf 644 etc/elogind/logind.conf.d 50-pulso.conf
+	vinstall ${FILESDIR}/xdg.sh 644 etc/profile.d 50-pulso-xdg.sh
+	vmkdir etc/xdg/pulso
+	vmkdir usr/share/pulso/xdg
+	ln -s ../../locale ${DESTDIR}/usr/share/pulso/xdg/locale
+}

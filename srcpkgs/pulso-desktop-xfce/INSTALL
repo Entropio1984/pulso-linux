@@ -1,0 +1,10 @@
+# XFCE guarda el fondo por monitor y por nombre de conector (HDMI-1, eDP-1),
+# así que no se puede dejar uno para todos en sus ajustes. Sin ajuste, usa
+# este archivo, que es de xfdesktop: el noextract de 20-pulso-xfce.conf
+# evita que una actualización lo devuelva.
+case "$ACTION" in
+post)
+	mkdir -p usr/share/backgrounds/xfce
+	ln -sf ../pulso/pulso.jpg usr/share/backgrounds/xfce/xfce-x.svg
+	;;
+esac
