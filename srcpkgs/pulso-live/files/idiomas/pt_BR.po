@@ -1,0 +1,48 @@
+# Lo que muestra el sistema en vivo, en portugués. Los textos de
+# textos-arranque van sin ã ni õ, que la letra de la consola no tiene.
+msgid ""
+msgstr ""
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: preparar
+msgid "clave pulso"
+msgstr "senha pulso"
+
+#: preparar
+msgid "Usuario: pulso    Clave: pulso"
+msgstr "Usuário: pulso    Senha: pulso"
+
+#: avisar-copia
+msgid "Pulso Linux ya está en la memoria"
+msgstr "O Pulso Linux já está na memória"
+
+#: avisar-copia
+msgid "Puedes sacar la memoria USB."
+msgstr "Você pode retirar o pendrive."
+
+#: avisar-copia
+msgid "La memoria no alcanzó para copiar Pulso Linux"
+msgstr "Não havia memória suficiente para copiar o Pulso Linux"
+
+#: avisar-copia
+msgid "Está funcionando desde la memoria USB: no la saques."
+msgstr "Ele está rodando a partir do pendrive: não o retire."
+
+#: textos-arranque
+msgid "El arranque se detuvo: no se puede leer la memoria USB."
+msgstr "A partida do sistema parou: o pendrive está ilegível."
+
+#: textos-arranque
+msgid "Conecta la memoria USB en otro puerto, mejor uno de atrás y sin adaptadores.\nDespués pulsa Ctrl+Alt+Supr para reiniciar."
+msgstr "Conecte o pendrive em outra porta, de preferência uma traseira e sem adaptadores.\nDepois pressione Ctrl+Alt+Del para reiniciar."
+
+#: textos-arranque
+msgid "Si vuelve a pasar, abre la última entrada del menú y elige «Comprobar la\nmemoria USB»: puede estar mal grabada."
+msgstr "Se acontecer de novo, abra a última entrada do menu e escolha «Verificar o\npendrive»: ele pode estar mal gravado."
+
+#: textos-arranque
+msgid "Copiando Pulso Linux a la memoria..."
+msgstr "Copiando o Pulso Linux para a memória..."

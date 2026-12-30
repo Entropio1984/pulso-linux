@@ -1,0 +1,15 @@
+#!/bin/sh
+# Al entrar al escritorio, dice cómo terminó la copia a la memoria que se
+# eligió en el menú. Lo anota el initramfs (dracut, 92pulso-live).
+
+# shellcheck disable=SC2034 # la usa texto.sh
+TEXTOS=pulso-live
+# shellcheck source=../../pulso-base/files/texto.sh
+. /usr/share/pulso/texto.sh
+
+case $(cat /run/pulso/copia 2> /dev/null) in
+	si) notify-send -i drive-removable-media "$(_ 'Pulso Linux ya está en la memoria')" \
+		"$(_ 'Puedes sacar la memoria USB.')" ;;
+	no) notify-send -i dialog-warning "$(_ 'La memoria no alcanzó para copiar Pulso Linux')" \
+		"$(_ 'Está funcionando desde la memoria USB: no la saques.')" ;;
+esac

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Lo que muestra el initramfs de la ISO, en el idioma de LANG. Los textos se
+# escriben al armarlo (dracut, 92pulso-live), porque adentro no está lo que
+# lee las traducciones.
+#
+#   textos-arranque falta    la memoria USB no aparece o no se puede leer
+#   textos-arranque copia    mientras se copia a la memoria
+#
+# Para reiniciar, Ctrl+Alt+Supr y no una orden: ahí el teclado todavía es el
+# de Estados Unidos, y "reboot -f" no sale con las mismas teclas.
+
+# shellcheck disable=SC2034 # la usa texto.sh
+TEXTOS=pulso-live
+# shellcheck source=../../pulso-base/files/texto.sh
+. "${PULSO_TEXTO:-/usr/share/pulso/texto.sh}"
+
+case $1 in
+	falta)
+		printf '\n\033[1m%s\033[0m\n\n' "$(_ 'El arranque se detuvo: no se puede leer la memoria USB.')"
+		printf '%s\n\n%s\n\n' \
+			"$(_ 'Conecta la memoria USB en otro puerto, mejor uno de atrás y sin adaptadores.\nDespués pulsa Ctrl+Alt+Supr para reiniciar.')" \
+			"$(_ 'Si vuelve a pasar, abre la última entrada del menú y elige «Comprobar la\nmemoria USB»: puede estar mal grabada.')" ;;
+	copia) _ 'Copiando Pulso Linux a la memoria...' ;;
+esac
