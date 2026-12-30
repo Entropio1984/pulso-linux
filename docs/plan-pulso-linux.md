@@ -110,7 +110,7 @@ La tabla de la especificación está desactualizada. Lo que hay hoy en Void:
 | 32 | Kepler con "kernel LTS" | **[corregido en rev. 2 y 3]** El `nvidia470` de Void solo trae parches hasta el kernel 6.12. Pulso mantiene un `nvidia470` con los parches de Lázaro (que llegan al 7.4) y los equipos Kepler siguen con el meta **`linux-lts`**, sin fijar serie. **Empaquetado:** mismos nombres que Void (`nvidia470`, `-libs`, `-dkms`, `-gtklibs`, `-opencl`, `-libs-32bit`), el repositorio de Pulso **antes** que los de Void en `/etc/xbps.d/` y, como segunda defensa, **revisión alta** (`revision=100` en adelante). El parche 21 (`nvidia-drm.modeset=1` de fábrica) es obligatorio desde Linux 6.12 (rev. 3.7, sección 15). **Protección de los equipos ya instalados:** la CI compila contra cada kernel nuevo y bloquea publicaciones; si Void cambia `linux-lts` de serie antes de que el parche esté listo, `pulso-fixes --antes` pone `xbps-pkgdb -m hold linux-lts` **solo en equipos con `nvidia470`**, y lo quita cuando llega el paquete compatible. La serie retenida sigue recibiendo sus correcciones, porque es otro paquete (`linux6.12`). | Por defecto xbps toma el paquete **del primer repositorio que lo tenga**, sin mirar versiones (`bestmatching=false`; verificado en `lib/rpool.c` de xbps): el orden basta. La revisión alta cubre a quien active `bestmatching`. La CI protege la ISO, no a los equipos que actualizan desde Void: por eso el *hold*. |
 | 33 | Fermi y anteriores | **[falta]** **Política del proyecto:** Fermi y anteriores quedan **sin controlador propietario en la versión 1** (aunque Void tenga `nvidia390`): `nouveau` o modo gráfico seguro (rev. 3). | `nvidia390` está abandonado por NVIDIA y no tiene Vulkan. |
 | 34 | Detección "Turing / Maxwell / Kepler" por nombre comercial | **[mejora]** Detectar **por ID PCI**, con las listas de chips soportados que publica NVIDIA en cada versión del controlador. Los nombres engañan: la GTX 750 es Maxwell y la GTX 760 es Kepler. Lázaro ya tiene esa clasificación en `lazaro-graficas` y `lazaro-nvidia`. | |
-| 35 | Optimus: "PRIME render offload de serie" | **[mejora]** Los paquetes de Void ya traen `prime-run`. Agregar **ahorro de energía RTD3** (`NVreg_DynamicPowerManagement=0x02`) en Turing en adelante. En portátiles Kepler/Maxwell (sin RTD3) ofrecer el modo de Lázaro que **apaga la NVIDIA** y deja la integrada (`desktop-postinstall.sh`, bloque 16). | Sin RTD3 la NVIDIA queda encendida y la batería dura la mitad. |
+| 35 | Optimus: "PRIME render offload de serie" | **[mejora]** Los paquetes de Void ya traen `prime-run`. Agregar **ahorro de energía RTD3** (`NVreg_DynamicPowerManagement=0x02`) en Turing en adelante. En portátiles con una NVIDIA anterior a Turing (sin RTD3; también Fermi, que en Pulso no lleva controlador, #33) ofrecer el modo de Lázaro que **apaga la NVIDIA** y deja la integrada (`desktop-postinstall.sh`, bloque 16; probado en un ASUS K53SV). | Sin RTD3 la NVIDIA queda encendida y la batería dura la mitad. |
 | 36 | Wayland: `nvidia-drm.modeset=1` | **[mejora]** También `nvidia-drm.fbdev=1`, y los ganchos de suspensión que trae el paquete (`nvidia-suspend`, `nvidia-resume`) conectados a `elogind`, con `NVreg_PreserveVideoMemoryAllocations=1`. Kepler: **solo Xorg**, también con `modeset=1` (rev. 3.7) y sin `fbdev`, que la 470 no tiene. | Sin los ganchos, al volver de suspender la pantalla queda corrupta o negra. |
 | 37 | `nvidia-vaapi-driver` para todas | **[error]** Solo con `nvidia`/`nvidia580` (no 470), y Firefox necesita su ajuste propio. | |
 | 38 | `pulso-nvidia-watchdog` que revierte tras N fallos | **[corregido en rev. 2 y 3]** Primero **prevenir**. Orden real de los ganchos de Void en `/etc/kernel.d/post-install/`: `10-dkms`, `20-initramfs`, `50-grub`. El gancho de Pulso va después, como **`60-pulso-kernel`**: si `10-dkms` compiló el módulo, programa el arranque de prueba con `grub-reboot`; si no, deja el kernel anterior y avisa con el botón Reparar. **Vuelta atrás según la tarjeta** (rev. 3): el vigilante consulta la generación de la GPU y cae a `nouveau` solo donde es seguro; en Kepler y en las tarjetas marcadas como inseguras, al **modo gráfico seguro** (`simpledrm`/VESA). Condiciones para volver, probadas en la GT 740 real: sección 15 (rev. 3.7). | `nouveau` cuelga una GT 740 (pruebas de Lázaro). |
@@ -325,15 +325,21 @@ repositorio `pulso-linux`.
 9. Pruebas en QEMU: arranque live, instalación desatendida BIOS y UEFI,
    primer arranque, y comprobación de `zram`, `dracut`, `pipewire`,
    `socklog`, `chronyd`, `snooze` y del tema de Plymouth.
+10. **Instalación en un equipo real** (rev. 3.7): el ASUS K53SV (Intel HD
+    3000 + GT 540M, Fermi), con la primera ISO que instala. Es lo que QEMU
+    no muestra: wifi, suspensión, batería, panel táctil y que dibuje la
+    Intel.
 
 ### Fase 2. Hardware
 
 1. `pulso-hwprofile` (port de `lazaro-recomendar` y de `lazaro-afinador --perfil`).
 2. `pulso-drivers`: firmware, microcódigo, VA-API (#8), Broadcom, Realtek USB.
 3. NVIDIA por ID PCI: `nvidia` (Turing+) y `nvidia580` (Maxwell–Volta),
-   con Wayland, suspensión y Optimus con RTD3.
+   con Wayland, suspensión y Optimus con RTD3. En portátiles anteriores a
+   Turing, el modo que apaga la NVIDIA (#35), probado en el K53SV.
 4. Kepler: `pulso-nvidia470` con `linux-lts`, `ibt=off`, y la prueba de
-   la CI que bloquea un salto de LTS que lo rompa.
+   la CI que bloquea un salto de LTS que lo rompa. En la GT 740 real, ya
+   instalada, ver también el OpenGL, que F0-14 no alcanzó a mostrar.
 5. Gancho `60-pulso-kernel` + arranque de prueba de todo kernel nuevo
    (#38, #52).
 6. Aviso de Secure Boot en la live y en el instalador; capítulo del manual.
@@ -357,8 +363,9 @@ descriptor heredado en vez de `PULSO_LOCK_HELD`, #54; sin `eval`).
    `nvidia580`.
 3. ISO Completa con repositorio local.
 4. Pruebas en hardware real: equipo viejo (HDD, 2 GB, Intel anterior a
-   Broadwell), equipo moderno con RTX, portátil Optimus y portátil con
-   Wi-Fi Broadcom (la GT 740 ya se probó en la fase 0).
+   Broadwell), equipo moderno con RTX, portátil Optimus con RTD3 y
+   portátil con Wi-Fi Broadcom (la GT 740 ya se probó en la fase 0 y el
+   K53SV, en las fases 1 y 2).
 
 ---
 

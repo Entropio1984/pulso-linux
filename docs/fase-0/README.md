@@ -39,8 +39,9 @@ Ventoy, HDMI) con la ISO de [`iso/gt740`](../../iso/gt740/LEEME.md).
 | NVIDIA dibuja el escritorio a la resolución del monitor | XFCE a 2560x1440 y 59,95 Hz con `linux-lts` 6.12.123 y `nvidia470`, sin agregar nada al arranque |
 | Si nadie confirma la imagen, vuelve solo al modo seguro | A los 2 minutos quitó los módulos de NVIDIA y abrió XFCE otra vez con `vesa`, a 1280x1024 |
 
-Queda para la primera ISO de la fase 1: ver el OpenGL de NVIDIA en ese
-equipo. La foto salió antes de que apareciera esa línea del informe.
+Queda para la fase 2, cuando el instalador ponga el controlador: ver el
+OpenGL de NVIDIA en ese equipo. La foto salió antes de que apareciera esa
+línea del informe.
 
 ## Repetir solo la instalación
 
