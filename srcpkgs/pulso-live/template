@@ -11,7 +11,7 @@
 pkgname=pulso-live
 version=0.1.0
 revision=1
-depends="pulso-base>=0.1.0 pulso-calamares device-mapper sudo shadow
+depends="pulso-base>=0.1.0_2 pulso-calamares device-mapper sudo shadow
  libnotify"
 short_desc="Pulso Linux live session"
 maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"

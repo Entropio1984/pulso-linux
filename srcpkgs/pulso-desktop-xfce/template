@@ -7,7 +7,7 @@
 pkgname=pulso-desktop-xfce
 version=0.1.0
 revision=2
-depends="pulso-base>=0.1.0 pulso-artwork>=0.1.0
+depends="pulso-base>=0.1.0 pulso-plymouth>=0.1.0_2 pulso-artwork>=0.1.0
  xorg-minimal xorg-input-drivers xorg-video-drivers xf86-video-intel
  xf86-video-vesa xf86-video-fbdev mesa-dri setxkbmap xauth xwallpaper
  lightdm lightdm-gtk-greeter accountsservice
