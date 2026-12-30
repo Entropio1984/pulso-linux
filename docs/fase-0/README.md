@@ -15,14 +15,22 @@ segunda](informe-segunda-parte.md).
 | F0-9 | `paquetes` y `nvidia470` | `ci/xbps-src.sh nvidia470`, `pruebas/fase0/f0-9-nvidia470.sh` | El `nvidia470` de Pulso (parches de Lázaro, `revision` de 100 en adelante) se elige en una instalación nueva y reemplaza al de Void, con `-libs-32bit`. DKMS para cada kernel de `NVIDIA470_KERNELS`, con `nvidia-drm.modeset=1` de fábrica. |
 | F0-10 | `nvidia470` | `pruebas/fase0/xorg-abi.sh` | El Xorg de Void carga `nvidia_drv.so` de la 470 y de la 580 sin error de ABI. |
 | F0-13 | `xbps` | `pruebas/fase0/f0-13-noextract.sh` | `noextract` con excepciones de idioma, qué ven `xbps-query` y `xbps-pkgdb`, y que el orden de los archivos importa. |
-| F0-2, 2.ª parte; F0-5; F0-6; F0-11; F1-9 (antes F0-16) | `instalacion` (ext4 y LUKS) | `pruebas/fase0/instalacion/instalar.sh`, `qemu-instalado.py` | Calamares instala desde la raíz de la ISO en un disco de 16 GiB, con una persona simulada que aprieta los botones y la `--post-copia` de prueba; la prueba revisa el disco desde afuera y lo arranca en QEMU con UEFI y BIOS, tres veces cada uno (dos kernels, `grub-reboot`, la clave de LUKS escrita en el campo de la animación). Desde la fase 1 la pantalla de arranque es la del paquete `pulso-plymouth`. Detalle en su [LEEME](../../pruebas/fase0/instalacion/LEEME.md). |
-| F0-3 | `maquinas` | `pruebas/fase0/f0-3-maquinas.sh` | Las dos instalaciones tienen `machine-id` distintos y válidos. |
 | F0-4, F0-7, F0-12 | `xbps` | `f0-4-resolv.sh`, `f0-7-candado.sh`, `f0-12-esquemas.sh` | `resolv.conf` vuelve igual en todos los finales; el candado no cruza `pkexec` ni traba a un hijo; la `--post-copia` reconoce los esquemas de disco y rechaza los que Pulso no instala. |
 
-Dos ya no corren, porque la ISO Ligera de la fase 1 las reemplaza: F0-1 (la
-ISO arranca en BIOS y UEFI) es ahora F1-7, y F0-15 (cuánto pesa) es F1-6.
-La ISO de aquellas pruebas, más chica (`iso/fase0/`), queda para la de
-instalación hasta que el instalador corra desde la ISO Ligera.
+Las demás ya no corren, porque una de la [fase 1](../notas-fase-1.md)
+(sección 8) las reemplaza. Lo que usaban está en la historia del
+repositorio, hasta el PR 10.
+
+| Prueba | Qué miraba | Ahora |
+|---|---|---|
+| F0-1 | la ISO arranca en BIOS y UEFI | F1-7 |
+| F0-15 | cuánto pesa la ISO | F1-6 |
+| F0-2, 2.ª parte | Calamares instala, con una pantalla de particiones simulada | F1-10, con la de verdad |
+| F0-3 | dos instalaciones no quedan con el mismo `machine-id` | F1-10 |
+| F0-5 | la barra del instalador avanza mientras tarda | F1-10, en sus capturas |
+| F0-6 | los ganchos del kernel no corren antes de tiempo en el disco nuevo | no hace falta: `--post-copia` arma el initramfs y el menú sin ellos |
+| F0-11 | otro kernel por una sola vez, y volver al de siempre | F1-10, con ext4 y con LUKS |
+| F0-16 | la pantalla de arranque | F1-9, dentro de F1-10 |
 
 ## Cierre (29-12-2026)
 
@@ -45,10 +53,9 @@ línea del informe.
 ## Repetir solo la instalación
 
 Para no compilar todo otra vez, el flujo se puede lanzar a mano
-(`workflow_dispatch`) con `reusar` = el número de una corrida que dejó la
-ISO, `pulso-calamares` y `pulso-plymouth` como artefactos, y `esquemas` =
-`["luks"]` o `["ext4"]`. Corre solo el trabajo `instalacion` con el código
-de la rama.
+(`workflow_dispatch`) con `reusar` = el número de una corrida de los
+últimos 7 días, que es lo que dura su ISO Ligera. Corre solo el trabajo
+`instalacion`, con las pruebas de la rama.
 
 ## Correr una prueba a mano
 

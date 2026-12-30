@@ -20,8 +20,8 @@
 - **Alcance:** instalar con Calamares desde la raíz de la ISO de prueba
   de la primera parte en un disco de 16 GiB, con ext4 y con ext4 + LUKS,
   y arrancar ese disco en QEMU con UEFI y con BIOS: cuatro arranques por
-  firmware, con los dos kernels y las dos formas de cerrar Plymouth. Cómo
-  está armada la prueba: [LEEME](../../pruebas/fase0/instalacion/LEEME.md).
+  firmware, con los dos kernels y las dos formas de cerrar Plymouth. Esa
+  prueba ya no está: la [reemplazó la fase 1](README.md).
   La primera parte está en el [informe anterior](informe.md).
 
 ## Resultado

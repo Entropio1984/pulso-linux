@@ -446,10 +446,20 @@ no tiene todos los acentos del portugués.
   `pulso-drivers` vuelve al modo normal con quitar esa palabra. Lo que la
   lee está en `pulso-base`, así que sigue ahí después de quitar
   `pulso-live`.
-- ✏️ **El menú del sistema instalado lleva una entrada "modo gráfico
+- ✏️ ✅ **El menú de arranque lo instala `--post-copia`, no Calamares.** Su
+  módulo, en un equipo con BIOS, dejaba un aviso en el registro, no ponía
+  GRUB y seguía: el instalador terminaba con "Listo" y el equipo no
+  arrancaba. Así, además, los dos instaladores hacen lo mismo y una falla
+  se ve en la pantalla. En UEFI queda también una copia en la ruta que
+  prueban todos los equipos (`EFI/BOOT/BOOTX64.EFI`), porque muchos de
+  antes de 2015 olvidan las entradas nuevas. La que hubiera se guarda al
+  lado.
+- ✏️ ✅ **El menú del sistema instalado lleva una entrada "modo gráfico
   seguro".** El aviso del minuto (sección 4) manda a elegirla. La arma un
-  script de `/etc/grub.d/`, que toma la primera entrada y le agrega
-  `pulso.video=seguro`: así sigue al kernel más nuevo.
+  script de `/etc/grub.d/` (`11_pulso`, de `pulso-grub`), que toma la
+  primera entrada y le agrega `pulso.video=seguro`: así sigue al kernel
+  más nuevo. Si el equipo quedó en modo seguro, ofrece el normal. No hay
+  entrada de rescate: con la cuenta `root` cerrada, no dejaría entrar.
 - ✏️ **El initramfs se arma después de poner el idioma.** Lleva adentro el
   de `/etc/locale.conf`, y con él explica qué hacer si el disco del
   sistema no aparece.
@@ -464,10 +474,27 @@ no tiene todos los acentos del portugués.
   `os-prober` queda instalado para que Windows siga en el menú con cada
   kernel nuevo. El destino monta `/run/udev`, como en la fase 0: sin eso,
   `os-prober` no reconoce la partición EFI desde el `chroot` (📖). El
-  reloj pasa a hora local solo si se encontró un Windows (#65).
+  reloj pasa a hora local solo si se encontró un Windows (#65), junto con
+  la zona en `rc.conf`: sin ella, Void toma esa hora como universal.
+- ✏️ ✅ **Un Windows en pausa no se toca.** Con el "Inicio rápido", que
+  viene encendido, "Apagar" no lo apaga: guarda en el disco cómo ve su
+  partición y sigue desde ahí la próxima vez. `ntfsresize` no lo mira, y
+  Calamares se la achicaba igual: Windows podía dañarla al volver. Ahora
+  el instalador se detiene y explica cómo apagarlo del todo.
+- ✏️ **`sudo` para la persona.** La fase 0 decía que la elevación iba por
+  polkit. Va por los dos: las ventanas piden la clave con polkit, y en
+  una terminal, con la cuenta `root` cerrada, hace falta `sudo`. Es un
+  solo archivo de `pulso-base`, para el grupo `wheel`.
+- ✏️ **El disco:** sin anotar cada lectura (`noatime`); `/tmp` en el disco
+  y no en la memoria, que en estos equipos es poca; las particiones, en
+  múltiplos de 1 MiB; y el `fstab`, ordenado, porque runit monta en ese
+  orden. Con cifrado, el TRIM de cada semana llega al SSD
+  (`rd.luks.allow-discards`), como en Debian y Fedora: a cambio, quien
+  tenga el disco puede saber cuánto lugar libre hay.
+- ✏️ **Queda el registro** de la instalación, `/var/log/pulso-install.log`,
+  que solo lee el administrador. No lleva ninguna clave.
 - **Pasos 5, 6 y 8 del 2.3** (`pulso-hwprofile`, `pulso-drivers`,
-  `pulso-postinstall`): son de la fase 2. `--post-copia` los llama solo
-  si están.
+  `pulso-postinstall`): son de la fase 2, y se agregan ahí.
 
 ### La pantalla de particiones ✏️ 📖
 
@@ -485,6 +512,28 @@ no se probó nunca. Lo que dice su código:
   arrancaron en la fase 0.
 - Además: solo ext4, sin LVM, sin partición de intercambio (hay zram),
   LUKS2, y sin el aviso de "`/boot` no está cifrada", que es a propósito.
+
+✏️ ✅ Con la pantalla real aparecieron casos en los que Calamares seguía y
+fallaba a mitad de la instalación, con el disco ya tocado. El mismo parche
+los mira antes, y dice qué hacer:
+
+| Qué pasa | Qué dice |
+|---|---|
+| El disco quedaría con más de cuatro particiones primarias | Cuántas caben, y que sin cifrar se necesita una menos |
+| Windows está en pausa | Cómo apagarlo del todo |
+| El equipo es UEFI, pero la memoria USB arrancó en modo BIOS | Elegir el renglón que dice UEFI en la lista del equipo |
+| A mano: `/` cifrada sin `/boot` aparte | GRUB no podría leerla: qué partición crear |
+| A mano: falta la partición EFI, o la de GRUB en un disco GPT con BIOS | Qué partición crear, de qué tamaño y con qué marca |
+
+### Si el instalador se cae ✏️ ✅
+
+- **Las láminas se dibujan sin OpenGL.** En la máquina de ensayo, el
+  controlador de video cerraba el instalador al empezar a copiar.
+- **Se puede abrir otra vez.** Un aviso lo dice, y al abrir se suelta el
+  disco que quedó montado: sin eso, "Borrar el disco" desaparecía de la
+  pantalla.
+- **Cerrar la tapa no suspende** el equipo mientras se instala: al volver,
+  la memoria USB podría no estar.
 
 ### LUKS2 con poca memoria ✏️ 📖
 
@@ -514,8 +563,12 @@ la zram de la live cuenta como intercambio.
   la zram). F1-10 mira las dos cosas por separado.
 - 🔎 Que el disco cifrado que crea Calamares tenga de verdad ese límite:
   F1-10 lo lee del encabezado LUKS2.
-- 🔎 El parche de las particiones en Calamares 3.4.3, que es la que compila
-  la CI.
+- 🔎 Los parches en Calamares 3.4.3, que es la que compila la CI. Se
+  hicieron con la 3.3.15, y la pantalla de particiones no cambió entre las
+  dos.
+- 🔎 Una marca de equipo que no deje agregar entradas a la lista de
+  arranque de la UEFI. Queda la copia en la ruta de todos, pero no hay
+  dónde probarlo.
 
 ---
 
@@ -594,7 +647,7 @@ deja el sistema a medio actualizar. La CI falla si deja de cumplirse.
 
 ## 8. Pruebas de la fase 1
 
-Las de la fase 0 siguen corriendo.
+Las de la fase 0 siguen corriendo, salvo las que reemplaza una de aquí.
 
 | # | Parte | Prueba | Pasa si |
 |---|---|---|---|
@@ -608,10 +661,10 @@ Las de la fase 0 siguen corriendo.
 | F1-7 | 3 | Arranque de la live (reemplaza a F0-1) | la misma ISO que se publica llega a XFCE con 2 GiB de RAM: en BIOS, UEFI y UEFI de 32 bits; como DVD, memoria USB y desde Ventoy en sus dos modos; en los tres idiomas, con su teclado y su hora. Copiada a la memoria sigue andando sin la memoria USB. Sin memoria USB, explica qué hacer |
 | F1-7, gráfica lenta | 3 | En modo normal, la gráfica tarda 5 segundos en aparecer (va en F1-4) | LightDM la espera |
 | F1-8 | 3 | Modo gráfico seguro desde el menú | llega a XFCE a 1024x768 o más, en BIOS y UEFI. Que una Kepler lo elija sola lo mira F1-3 con equipos simulados |
-| F1-9 | 3 | Pantalla de arranque, en un sistema instalado, con BIOS y UEFI, ext4 y LUKS (reemplaza a F0-16) | fondo entero con los dos kernels; un punto por cada tecla de la clave; menos memoria que el tema de la fase 0 (28 MiB); de la animación a la pantalla de inicio no se ve la consola |
-| F1-10 | 4 | Instalación desde la ISO, con la pantalla de particiones real | ext4 y LUKS, en BIOS y UEFI, sin red y con 2 GiB de RAM; el disco cifrado también abre con 2 GiB |
-| F1-11 | 4 | Sistema instalado | sin restos de la live y con todos los programas de la lista; servicios de la lista, ni uno más; arrancan los dos kernels; hereda el modo seguro, ya sin `pulso-live`; en modo normal, LightDM espera a la gráfica como en F1-7 |
-| F1-12 | 4 | Al lado de Windows, en BIOS y en UEFI | su partición queda intacta, aparece en el menú y el reloj pasa a hora local; sin Windows, el reloj queda en UTC |
+| F1-9 | 3 y 4 | Pantalla de arranque, en un sistema instalado, con BIOS y UEFI, ext4 y LUKS (reemplaza a F0-16; va en F1-10) | fondo entero con los dos kernels; un punto por cada tecla de la clave; de la animación a la pantalla de inicio no se ve la consola |
+| F1-10 | 4 | Instalación desde la ISO: un programa lee cada pantalla y hace clic, en los tres idiomas | ext4 y LUKS, en BIOS y UEFI, sin red y con 2 GiB de RAM; al terminar se reinicia; el disco cifrado también abre con 2 GiB |
+| F1-11 | 4 | Sistema instalado, mirado por dentro con la cuenta que se creó | sin restos de la live y con todos los programas de la lista; servicios de la lista, ni uno más; el idioma, el teclado, la zona y la clave que se eligieron; arrancan los dos kernels; hereda el modo seguro, ya sin `pulso-live`; en UEFI arranca aunque el equipo olvide su lista |
+| F1-12 | 4 | Al lado de Windows, en BIOS y en UEFI | si está en pausa, el instalador se detiene; apagado, sus archivos quedan enteros, se abre desde el menú y el reloj pasa a hora local; sin Windows, el reloj queda en UTC |
 | F1-13 | 5 | Actualización | corre la secuencia entera, borra los kernels que sobran y vuelve a arrancar |
 | F1-14 | 5 | Problemas al actualizar | sin red, sin el índice de Pulso, con el disco lleno, con otro xbps abierto o con un corte a la mitad: lo dice, y el segundo intento termina. Si se cierra la sesión a la mitad, termina igual |
 | F1-15 | 6 | Instalador de texto | sin escritorio, deja el mismo sistema que F1-10 |
@@ -660,6 +713,8 @@ ISO, un arranque en la GT 740 confirma que el modo seguro se elige solo
 | #17 | Páginas gigantes en `madvise` con 4 GB o menos | No se toca | El kernel de Void ya viene así |
 | #61 | La configuración del escritorio, en `/etc/skel` | En `/etc/xdg/pulso` | Lo de `/etc/skel` no llega a las cuentas que ya existen |
 | 2.4 (notas de la fase 0) | `/boot` aparte con LUKS | Igual, pero necesita un parche en Calamares | Su diseño de particiones no distingue si hay cifrado |
+| 1.1 (notas de la fase 0) | El menú de arranque lo pone el módulo `bootloader` de Calamares | Lo pone `--post-copia` | En BIOS no lo instalaba, y no lo decía |
+| 1.1 (notas de la fase 0) | Sin `sudo` | `sudo` para el grupo `wheel` | En una terminal, con `root` cerrada, no había cómo administrar |
 | #52 | `saved_entry` con el nombre de la versión | La primera entrada, hasta la fase 2 | Sin `60-pulso-kernel`, el kernel nuevo no se usaría |
 | #49 | Secuencia de 7 pasos | Termina primero lo que quedó a medias, reconoce la falta de internet, usa un solo índice en toda la corrida e instala paquetes nuevos después de actualizar | xbps termina en 0 en los dos primeros casos |
 | #19 | Los kernels viejos, en la fase 3 | Lo mínimo, en el actualizador de la fase 1 | `/boot` se llena |
