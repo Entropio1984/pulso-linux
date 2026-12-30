@@ -2,7 +2,7 @@
 
 Instala Pulso con Calamares en un disco de prueba y lo arranca en QEMU,
 con BIOS y con UEFI, en dos esquemas: ext4 y ext4 + LUKS. Lo corre el
-trabajo `instalacion` de `.github/workflows/fase0.yml`.
+trabajo `instalacion` de `.github/workflows/ci.yml`.
 
 ## Cómo va
 

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Funciones comunes de las pruebas de la fase 0 (se cargan con ".").
+# Funciones comunes de las pruebas de todas las fases (se cargan con ".").
 # Cada prueba escribe en salida/pruebas/<id>/: registro.txt (todo lo que
 # pasó) y resultado.txt (una línea PASA / NO PASA / NO CONCLUYENTE por
 # comprobación). La CI convierte resultado.txt en el resumen del PR.

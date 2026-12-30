@@ -13,6 +13,8 @@ set -euo pipefail
 RAIZ=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=../config.env
 . "$RAIZ/config.env"
+# La prueba semanal compila con una revisión más nueva que la fijada.
+VOID_PACKAGES_REV=${PULSO_VOID_PACKAGES_REV:-$VOID_PACKAGES_REV}
 
 SALIDA=$RAIZ/salida
 VP=$SALIDA/void-packages
@@ -27,7 +29,7 @@ id builder >/dev/null 2>&1 || useradd -G xbuilder -M builder
 if [ ! -d "$VP/.git" ]; then
 	git init -q "$VP"
 	git -C "$VP" remote add origin https://github.com/void-linux/void-packages
-	git -C "$VP" fetch -q --depth 1 origin "${VOID_PACKAGES_REV:-master}"
+	git -C "$VP" fetch -q --depth 1 origin "$VOID_PACKAGES_REV"
 	git -C "$VP" checkout -q FETCH_HEAD
 fi
 git -C "$VP" rev-parse HEAD > "$SALIDA/void-packages.rev"

@@ -9,8 +9,12 @@
   los equipos ya instalados también lo necesitan, va con su arreglo en
   `pulso-fixes`, en el mismo PR (regla heredada de Lázaro Linux; en un
   sistema *rolling* es todavía más importante).
-- **Versiones fijadas** en `config.env`. Al cambiar una, la CI de la
-  fase 0 tiene que seguir en verde.
+- **Paquetes:** al cambiar una plantilla se sube su `revision`; si no, el
+  cambio no llega a los equipos (la CI falla). Se publican solo con el
+  flujo "Publicar paquetes" y la aprobación de Julián; cómo, en
+  `repo/LEEME.md`. La clave privada nunca pasa por el repositorio.
+- **Versiones fijadas** en `config.env`. Al cambiar una, la CI tiene que
+  seguir en verde.
 - **Nombres:** los comandos que ve la persona se llaman `pulso-*` en
   inglés; todo el texto que ve (ventanas, manual) va en español, inglés y
   portugués con `.po`. Los scripts internos y los documentos del

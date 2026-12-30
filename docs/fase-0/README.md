@@ -6,14 +6,14 @@ prueba cada pieza del repositorio y cómo correrla. Los resultados están
 en el [informe de la primera parte](informe.md) y en el [de la
 segunda](informe-segunda-parte.md).
 
-## Qué corre en la CI (`.github/workflows/fase0.yml`)
+## Qué corre en la CI (`.github/workflows/ci.yml`)
 
 | Prueba | Trabajo de la CI | Script | Qué comprueba |
 |---|---|---|---|
 | F0-1 | `qemu` (BIOS y UEFI) | `pruebas/fase0/f0-1-qemu.py` | La ISO arranca hasta `login:`, el kernel ve el firmware correcto, los servicios están arriba y LightDM entra solo a XFCE. Capturas del cargador y del escritorio. |
-| F0-2, 1.ª parte | `calamares` | `ci/xbps-src.sh pulso-calamares`, `pruebas/fase0/f0-2-calamares.sh` | Calamares 3.4.3 compila con `xbps-src`, se instala en un Void limpio, enlaza sus bibliotecas, arranca sin pantalla y trae los módulos de la secuencia de las notas (1.1). |
+| F0-2, 1.ª parte | `paquetes` y `calamares` | `ci/xbps-src.sh pulso-calamares`, `pruebas/fase0/f0-2-calamares.sh` | Calamares 3.4.3 compila con `xbps-src`, se instala en un Void limpio, enlaza sus bibliotecas, arranca sin pantalla y trae los módulos de la secuencia de las notas (1.1). |
 | F0-8 | `xbps` | `pruebas/fase0/f0-8-orden-repos.sh` | `00-pulso.conf` gana con los repositorios de Void en `/usr/share/xbps.d` y también copiados a `/etc/xbps.d`; con otro nombre pierde; `bestmatching=true` elige la versión más alta. |
-| F0-9 | `nvidia470` | `ci/xbps-src.sh nvidia470`, `pruebas/fase0/f0-9-nvidia470.sh` | El `nvidia470` de Pulso (parches de Lázaro, `revision` de 100 en adelante) se elige en una instalación nueva y reemplaza al de Void, con `-libs-32bit`. DKMS para cada kernel de `NVIDIA470_KERNELS`, con `nvidia-drm.modeset=1` de fábrica. |
+| F0-9 | `paquetes` y `nvidia470` | `ci/xbps-src.sh nvidia470`, `pruebas/fase0/f0-9-nvidia470.sh` | El `nvidia470` de Pulso (parches de Lázaro, `revision` de 100 en adelante) se elige en una instalación nueva y reemplaza al de Void, con `-libs-32bit`. DKMS para cada kernel de `NVIDIA470_KERNELS`, con `nvidia-drm.modeset=1` de fábrica. |
 | F0-10 | `nvidia470` | `pruebas/fase0/xorg-abi.sh` | El Xorg de Void carga `nvidia_drv.so` de la 470 y de la 580 sin error de ABI. |
 | F0-13 | `xbps` | `pruebas/fase0/f0-13-noextract.sh` | `noextract` con excepciones de idioma, qué ven `xbps-query` y `xbps-pkgdb`, y que el orden de los archivos importa. |
 | F0-2, 2.ª parte; F0-5; F0-6; F0-11; F0-16 | `instalacion` (ext4 y LUKS) | `pruebas/fase0/instalacion/instalar.sh`, `qemu-instalado.py` | Calamares instala desde la raíz de la ISO en un disco de 16 GiB, con una persona simulada que aprieta los botones y la `--post-copia` de prueba; la prueba revisa el disco desde afuera y lo arranca en QEMU con UEFI y BIOS, cuatro veces cada uno (dos kernels, `grub-reboot`, dos cierres de Plymouth, la clave de LUKS escrita en el campo del tema). Detalle en su [LEEME](../../pruebas/fase0/instalacion/LEEME.md). |

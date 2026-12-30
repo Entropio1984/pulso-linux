@@ -1,0 +1,190 @@
+# Publica los paquetes de Pulso en la Release "repo", de donde los bajan los
+# equipos. Los pasos para usarlo están en repo/LEEME.md.
+#
+# - Las mejoras llegan solo con versiones numeradas: sobre una etiqueta
+#   vX.Y publica todo lo nuevo. Sobre main hay que nombrar los paquetes, y
+#   es para lo que Void obliga a recompilar (nvidia470 con un kernel o un
+#   Xorg nuevo).
+# - Nada se compila aquí: se publican los paquetes que probó la CI en ese
+#   mismo commit.
+# - La clave privada solo la ve el trabajo "firmar", que espera la
+#   aprobación de Julián y firma en un contenedor sin red. El que sube no
+#   tiene la clave.
+# - Si lo publicado no se puede instalar en un Void limpio, vuelve solo el
+#   índice anterior. Con la acción "volver" se hace a mano.
+name: Publicar paquetes
+
+on:
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: "Publicar lo nuevo, o volver al índice de la publicación anterior"
+        type: choice
+        options: [publicar, volver]
+        default: publicar
+      paquetes:
+        description: "Qué plantillas publicar, separadas por espacios (por ejemplo: nvidia470). Vacío, solo sobre una etiqueta vX.Y: todas las nuevas"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publicar
+
+env:
+  RELEASE: repo
+  REPO_URL: https://github.com/${{ github.repository }}/releases/download/repo
+
+jobs:
+  preparar:
+    name: Qué se publica
+    if: ${{ inputs.accion == 'publicar' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      nuevas: ${{ steps.nuevas.outputs.nuevas }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Revisar que se pueda publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAQUETES: ${{ inputs.paquetes }}
+        run: |
+          no() { echo "::error title=No se publica::$*"; exit 1; }
+          case $(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status) in
+            identical | behind) ;;
+            *) no "este commit no está en main" ;;
+          esac
+          case $GITHUB_REF in
+            refs/tags/v*) ;;
+            *) [ -n "$PAQUETES" ] || no "sobre main hay que nombrar los paquetes; todo junto sale con una versión (etiqueta vX.Y)" ;;
+          esac
+          [ -s repo/pulso.pub.pem ] || no "falta repo/pulso.pub.pem: todavía no se creó la clave (repo/LEEME.md)"
+          reglas=$(gh api "repos/$GITHUB_REPOSITORY/environments/publicar" --jq '[.protection_rules[].type] | join(" ")') || reglas=
+          case " $reglas " in
+            *" required_reviewers "*) ;;
+            *) no "el entorno \"publicar\" no existe o no pide aprobación (repo/LEEME.md)" ;;
+          esac
+      - name: Elegir lo que falta publicar
+        id: nuevas
+        env:
+          PAQUETES: ${{ inputs.paquetes }}
+        run: |
+          read -r -a pedidos <<< "$PAQUETES"
+          nuevas=$(python3 repo/plan.py nuevas "${pedidos[@]}" --publicado "$REPO_URL/publicado.json")
+          echo "nuevas=${nuevas//$'\n'/ }" >> "$GITHUB_OUTPUT"
+          [ -n "$nuevas" ] || echo "No hay nada nuevo para publicar." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Bajar los paquetes que probó la CI en este commit
+        if: ${{ steps.nuevas.outputs.nuevas != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUEVAS: ${{ steps.nuevas.outputs.nuevas }}
+        run: |
+          no() { echo "::error title=No se publica::$*"; exit 1; }
+          corrida=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          [ -n "$corrida" ] || no "la CI no terminó bien en este commit. Córrela (Actions, CI, Run workflow) y vuelve a empezar"
+          for p in $NUEVAS; do
+            gh run download "$corrida" -n "paquetes-$p" -D "salida/por-firmar/nuevos/$p" ||
+              no "la corrida $corrida ya no guarda los paquetes de $p (duran 30 días). Corre la CI otra vez y vuelve a empezar"
+          done
+          python3 repo/plan.py juntar salida/por-firmar --publicado "$REPO_URL/publicado.json"
+          {
+            echo "### Si lo apruebas, a los equipos les llega esto"
+            echo
+            cat salida/por-firmar/resumen.md
+            echo
+            echo "Lo compiló y lo probó [esta corrida de la CI](https://github.com/$GITHUB_REPOSITORY/actions/runs/$corrida), en el commit \`${GITHUB_SHA:0:7}\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ steps.nuevas.outputs.nuevas != '' }}
+        with:
+          name: por-firmar
+          path: salida/por-firmar/
+
+  firmar:
+    name: Firmar (espera la aprobación)
+    needs: preparar
+    if: ${{ needs.preparar.outputs.nuevas != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: publicar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: por-firmar
+          path: salida/por-firmar
+      - name: Firmar en un contenedor sin red
+        env:
+          PULSO_CLAVE: ${{ secrets.PULSO_CLAVE }}
+          XBPS_PASSPHRASE: ${{ secrets.PULSO_CLAVE_FRASE }}
+        run: bash repo/firmar.sh salida/por-firmar salida/repo repo/pulso.pub.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmados
+          path: salida/repo/
+
+  subir:
+    name: Subir a la Release
+    needs: firmar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmados
+          path: salida/repo
+      - name: Publicar
+        run: python3 repo/publicar.py publicar "$RELEASE" salida/repo
+      - name: Si se cortó en pleno cambio, poner el índice anterior
+        if: always()
+        run: python3 repo/publicar.py revisar "$RELEASE"
+
+  comprobar:
+    name: Instalar lo publicado en un Void limpio
+    needs: subir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar todo desde la dirección real
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash python3 openssl curl void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
+            bash pruebas/fase1/instalar-publicado.sh '"$REPO_URL"' repo/pulso.pub.pem'
+
+  volver:
+    name: Volver al índice anterior, porque no se pudo instalar
+    needs: comprobar
+    if: ${{ always() && needs.comprobar.result == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 repo/publicar.py volver "$RELEASE"
+
+  volver-a-mano:
+    name: Volver al índice anterior (espera la aprobación)
+    if: ${{ inputs.accion == 'volver' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: publicar
+    permissions:
+      contents: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 repo/publicar.py volver "$RELEASE"
