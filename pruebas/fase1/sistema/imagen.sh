@@ -40,14 +40,24 @@ echo "repository=$REPO" > "$CONF/0-prueba.conf"
 
 echo "::group::Instalar el sistema"
 inicio=$(date +%s)
+# mousepad está entre los favoritos del menú y viene suelto en la lista de
+# la ISO: si falta, Whisker lo borra de los ajustes de la cuenta.
 sh "$RAIZ/ci/xbps-install-reintento.sh" -Sy -r "$M" -C "$CONF" -c /var/cache/xbps \
-	base-system pulso-desktop-xfce python3 xdotool </dev/null
+	base-system pulso-desktop-xfce mousepad python3 xdotool </dev/null
 echo "::endgroup::"
 echo "$(xbps-query -r "$M" -l | wc -l) paquetes en $(($(date +%s) - inicio)) s"
 if xbps-query -r "$M" -l | grep -v '^ii'; then
 	echo "Hay paquetes sin configurar" >&2
 	exit 1
 fi
+
+echo "::group::Lo de Void con lo que se cruza Pulso, por si cambia"
+for f in "$M"/etc/sv/{lightdm,NetworkManager}/run "$M"/etc/{lightdm/Xsession,profile,profile.d/*.sh,runit/2}; do
+	echo "--- ${f#"$M"}"
+	cat "$f" || true
+done
+ls -d "$M"/usr/local/share/*
+echo "::endgroup::"
 
 # Lo que hará el instalador.
 echo pulso-prueba > "$M/etc/hostname"

@@ -122,6 +122,13 @@ memoria() {
 	es "memoria reciente que no se toca, en ms" "$(cat /sys/kernel/mm/lru_gen/min_ttl_ms)" 1000
 	si "earlyoom corre con sus límites" pgrep -f 'earlyoom -r 0 -m 5 -s 10'
 }
+# El kernel les pone sda y sdb en el orden en que responden: se los reconoce
+# por si giran (1) o no (0).
+planificador() {
+	for d in /sys/block/sd*/queue; do
+		[ "$(cat "$d/rotational")" != "$1" ] || sed -n 's/.*\[\(.*\)\].*/\1/p' "$d/scheduler"
+	done
+}
 registros() {
 	logger -t pulso-prueba renglon-de-un-programa
 	echo "pulso-prueba: renglon-del-kernel" > /dev/kmsg
@@ -138,11 +145,13 @@ tarea_atrasada() {
 }
 sistema() {
 	si "corren los $(wc -l < /tmp/servicios) servicios de la lista, sin caerse" servicios
+	es "idioma de la pantalla de inicio" \
+		"$(tr '\0' '\n' < "/proc/$(pgrep -o -f lightdm-gtk-greeter)/environ" | sed -n 's/^LANG=//p')" es_ES.UTF-8
 	si "el sistema se llama Pulso Linux" grep -q '^PRETTY_NAME="Pulso Linux"' /etc/os-release
 	memoria
 	si "/tmp quedó vacía al arrancar" test ! -e /tmp/de-antes
-	es "planificador del SSD" "$(sed -n 's/.*\[\(.*\)\].*/\1/p' /sys/block/sda/queue/scheduler)" mq-deadline
-	es "planificador del disco mecánico" "$(sed -n 's/.*\[\(.*\)\].*/\1/p' /sys/block/sdb/queue/scheduler)" bfq
+	es "planificador del SSD" "$(planificador 0)" mq-deadline
+	es "planificador del disco mecánico" "$(planificador 1)" bfq
 	si "hay registros de los programas y del kernel" registros
 	si "chronyd tiene de dónde sacar la hora" esperar 30 sh -c 'chronyc -n sources | grep -q "^\^"'
 	dato "$(date '+%Y-%m-%d %H:%M %Z'), $(chronyc tracking 2>&1 | sed -n 's/^Leap status *: /chrony dice: /p')"
