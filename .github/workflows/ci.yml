@@ -428,7 +428,7 @@ jobs:
           run-id: ${{ inputs.reusar || github.run_id }}
           github-token: ${{ inputs.reusar && github.token || '' }}
       - name: Instalar QEMU y activar KVM
-        run: ci/instalar-qemu.sh tesseract-ocr ntfs-3g dosfstools mtools grub-efi-amd64-bin
+        run: ci/instalar-qemu.sh tesseract-ocr ntfs-3g dosfstools mtools grub-efi-amd64-bin cryptsetup-bin
       - name: Instalar, reiniciar y mirar el equipo por dentro
         # De a tres: cada máquina virtual usa 2 GiB.
         run: |

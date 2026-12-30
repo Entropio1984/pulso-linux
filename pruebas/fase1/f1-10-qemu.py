@@ -44,7 +44,7 @@ CASOS = {
 }
 # Lo que dice cada pantalla del instalador, y lo que hay que tocar en ella.
 TEXTOS = {
-    "es": {"icono": "Instalar Pulso", "bienvenida": "Te damos la bienvenida al instalador", "siguiente": "Siguiente",
+    "es": {"icono": "Instalar", "bienvenida": "Te damos la bienvenida al instalador", "siguiente": "Siguiente",
            "ubicacion": "Huso horario", "teclado": "Tipo de teclado",
            "particiones": "Elige un dispositivo de almacenamiento", "borrar": "Borrar el disco",
            "cifrar": "Cifrar sistema", "frase": "Contraseña de cifrado",
@@ -53,7 +53,7 @@ TEXTOS = {
            "listo": "ya está instalado en este equipo", "fallo": "La instalación ha fallado", "hecho": "Hecho",
            "entrar": "Iniciar sesión",
            "avanzadas": "Opciones avanzadas para Pulso", "seguro": "modo gráfico seguro"},
-    "en": {"icono": "Install Pulso", "bienvenida": "Welcome to the Pulso Linux installer", "siguiente": "Next",
+    "en": {"icono": "Install", "bienvenida": "Welcome to the Pulso Linux installer", "siguiente": "Next",
            "ubicacion": "Region", "teclado": "Keyboard model", "particiones": "Select storage device",
            "borrar": "Erase disk", "cifrar": "Encrypt system", "frase": "Passphrase",
            "usuarios": "What is your name", "resumen": "This is an overview", "instalar": "Install",
@@ -61,7 +61,7 @@ TEXTOS = {
            "listo": "is now installed on this computer", "fallo": "Installation Failed", "hecho": "Done",
            "entrar": "Log In",
            "avanzadas": "Advanced options for Pulso", "seguro": "normal graphics mode"},
-    "pt": {"icono": "Instalar o Pulso", "bienvenida": "Bem vindo ao instalador", "siguiente": "Próximo",
+    "pt": {"icono": "Instalar", "bienvenida": "Bem vindo ao instalador", "siguiente": "Próximo",
            "ubicacion": "Região", "teclado": "Modelo de teclado",
            "particiones": "Selecione o dispositivo de armazenamento", "borrar": "Formatar o disco",
            "cifrar": "Criptografar sistema", "frase": "Frase chave", "usuarios": "Qual é o seu nome",
@@ -154,7 +154,7 @@ def main():
             time.sleep(equipo.lento)
             return p.tocar(siguiente, dice["resumen"], PASO)
 
-        pasos = [("bienvenida", lambda: p.tocar(dice["icono"], dice["bienvenida"], 2 * PASO, veces=2, ancho=0.15)),
+        pasos = [("bienvenida", lambda: p.tocar(dice["icono"], dice["bienvenida"], 2 * PASO, veces=2, iconos=True)),
                  ("ubicacion", lambda: p.tocar(siguiente, dice["ubicacion"], PASO)),
                  ("teclado", lambda: p.tocar(siguiente, dice["teclado"], PASO)),
                  ("particiones", lambda: p.tocar(siguiente, dice["particiones"], PASO))]
@@ -201,12 +201,23 @@ def main():
         if not listo:
             resultado.anotar("DATO", f"en la pantalla dice: {escrito}")
         comprobar(listo, f"instala Pulso Linux (en {time.time() - empezo:.0f} s)")
-        p.clic(*maquina.donde(p.escrito, dice["hecho"])[-1])
-        try:
-            equipo.qemu.wait(60 * equipo.lento)
-            resultado.comprobar(True, "al terminar, el equipo se reinicia")
-        except subprocess.TimeoutExpired:
-            resultado.comprobar(False, "al terminar, el equipo se reinicia")
+        # Como en Persona.tocar: si el botón sigue ahí, el clic se perdió.
+        salio, limite = False, time.time() + 90 * equipo.lento
+        while not salio and time.time() < limite:
+            if boton := maquina.donde(p.escrito, dice["hecho"]):
+                p.clic(*boton[-1])
+            try:
+                equipo.qemu.wait(15 * equipo.lento)
+                salio = True
+            except subprocess.TimeoutExpired:
+                try:
+                    escrito = p.leer()
+                except (OSError, ValueError):
+                    pass  # se está cerrando
+        if not salio:
+            foto("sin-reiniciar")
+            resultado.anotar("DATO", f"en la pantalla dice: {escrito}")
+        resultado.comprobar(salio, "al terminar, el equipo se reinicia")
 
     def registro(equipo):
         """Lo último que anotó el instalador, para entender qué pasó."""
@@ -227,9 +238,11 @@ def main():
                 registro(equipo)
                 raise
 
+    def como_root(guion, *resto, **opciones):
+        subprocess.run([*(["sudo"] if os.geteuid() else []), "bash", f"{AQUI}/instalado/{guion}", *resto], **opciones)
+
     def disco_windows(que):
-        subprocess.run([*(["sudo"] if os.geteuid() else []), "bash", f"{AQUI}/instalado/windows.sh", que, disco],
-                       check=True)
+        como_root("windows.sh", que, disco, check=True)
 
     # --- El equipo instalado -----------------------------------------------------
     def desbloquear(equipo, animacion):
@@ -314,6 +327,8 @@ def main():
     except (EOFError, RuntimeError, OSError, subprocess.CalledProcessError) as e:
         resultado.anotar("NO PASA", f"la prueba se cortó: {e}")
     finally:
+        if resultado.fallas:
+            como_root("por-fuera.sh", disco, frase, stderr=subprocess.STDOUT)
         shutil.rmtree(tmp, ignore_errors=True)
     return 1 if resultado.fallas else 0
 

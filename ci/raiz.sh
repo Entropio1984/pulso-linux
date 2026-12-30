@@ -9,6 +9,9 @@
 # subcarpeta) y el recorte de Pulso, que así vale desde el primer paquete.
 raiz_preparar() { # DESTINO CARPETA
 	local repo
+	# mktemp deja la carpeta solo para root, y es la raíz de lo que se
+	# instala: con esos permisos, ninguna cuenta puede abrir nada.
+	chmod 755 "$1"
 	mkdir -p "$1"/{dev,proc,sys,run} "$1/var/db/xbps/keys"
 	mount --rbind --make-rslave /dev "$1/dev"
 	mount -t proc proc "$1/proc"

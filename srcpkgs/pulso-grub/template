@@ -7,10 +7,12 @@
 # para cada tamaño.
 #
 # El menú de la ISO lo escribe iso/menu.sh. El del equipo instalado lo
-# escribe GRUB, y files/entrada-segura le agrega el modo gráfico seguro.
+# escribe GRUB, y files/entrada-segura le agrega el modo gráfico seguro. Lo
+# escribe en el idioma del sistema solo si encuentra el programa gettext.
 pkgname=pulso-grub
 version=0.1.0
 revision=2
+depends="gettext"
 hostmakedepends="grub-utils python3-Pillow font-inter dejavu-fonts-ttf"
 short_desc="Pulso Linux boot menu theme"
 maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"

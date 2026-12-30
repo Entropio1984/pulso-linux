@@ -112,15 +112,21 @@ def sencillo(texto):
     return " ".join("".join(c if c.isalnum() else " " for c in sin if not unicodedata.combining(c)).split())
 
 
-def renglones(captura):
+def renglones(captura, iconos=False):
     """Lo que está escrito en una ventana: una lista de renglones, y cada uno
     una lista de palabras (texto, x0, y0, x1, y1), en puntos de la pantalla.
 
     A tesseract le llegan solo los trazos finos más claros que su fondo. Si
-    no, lo escrito en un botón de color o sobre una imagen se pierde."""
-    gris = _abrir(captura)
-    fondo = gris.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))
-    trazos = ImageOps.invert(ImageOps.autocontrast(ImageChops.subtract(gris, fondo)))
+    no, lo escrito en un botón de color se pierde. Los nombres de los ICONOS
+    van sobre el fondo del escritorio, que está lleno de trazos: ahí le llega
+    solo lo blanco."""
+    if iconos:
+        rojo, verde, azul = captura.convert("RGB").split()
+        trazos = ImageChops.darker(rojo, ImageChops.darker(verde, azul)).point(lambda v: 0 if v > 110 else 255)
+    else:
+        gris = _abrir(captura)
+        fondo = gris.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))
+        trazos = ImageOps.invert(ImageOps.autocontrast(ImageChops.subtract(gris, fondo)))
     grupos = {}
     for fila in _tesseract(trazos, "--psm", "11", "tsv").splitlines()[1:]:
         c = fila.split("\t")
@@ -326,22 +332,21 @@ class Persona:
         self.qmp, self.foto, self.lento = qmp, foto, lento
         self.escrito, self.vista = [], None
 
-    def leer(self, ancho=1.0):
-        """Mira la pantalla, o solo su lado izquierdo hasta ANCHO (de 0 a 1):
-        sobre el fondo del escritorio, los nombres de los íconos se leen
-        mejor sin lo demás."""
+    def leer(self, iconos=False):
+        """Mira la pantalla, o solo los ICONOS del escritorio, que están a la
+        izquierda."""
         self.qmp.captura(self.foto)
         with Image.open(self.foto) as im:
             self.alto, self.ancho = im.height, im.width
-            self.escrito = renglones(im.crop((0, 0, int(im.width * ancho), im.height)))
+            self.escrito = renglones(im.crop((0, 0, int(im.width * 0.15), im.height)) if iconos else im, iconos)
             self.vista = np.asarray(im.convert("L").resize((320, 200)), dtype=np.int16)
         return " | ".join(" ".join(p[0] for p in r) for r in self.escrito)
 
-    def esperar(self, frases, segundos, ancho=1.0):
+    def esperar(self, frases, segundos, iconos=False):
         """Espera a que se lea alguna de las FRASES. Devuelve cuál, o None."""
         limite = time.time() + segundos * self.lento
         while True:
-            self.leer(ancho)
+            self.leer(iconos)
             for f in frases:
                 if donde(self.escrito, f):
                     return f
@@ -357,13 +362,13 @@ class Persona:
         # Que no tape lo escrito.
         self.qmp.puntero(1, 0.4)
 
-    def tocar(self, frase, hasta, segundos=30, veces=1, ancho=1.0):
+    def tocar(self, frase, hasta, segundos=30, veces=1, iconos=False):
         """Hace clic donde dice FRASE (lo que esté más abajo: ahí van los
         botones) y espera a leer HASTA. Si la pantalla sigue igual, el clic se
         perdió, por ejemplo porque el botón todavía no estaba listo, y prueba
         otra vez."""
         limite = time.time() + segundos * self.lento
-        while self.esperar([frase], (limite - time.time()) / self.lento, ancho):
+        while self.esperar([frase], (limite - time.time()) / self.lento, iconos):
             antes = self.vista
             self.clic(*donde(self.escrito, frase)[-1], veces)
             if self.esperar([hasta], min(4, segundos)):
