@@ -10,7 +10,7 @@ estado real de Void Linux y contra el código de Lázaro Linux.
   `alpine-desktop-setup` (PR #57), `lazaro-nubes`. El repositorio
   `pulso-linux` estaba vacío el 17-12-2026; la fase 0 empezó el
   19-12-2026 (PR 1).
-- **Estado:** fase 0 cerrada (29-12-2026); sigue la fase 1. Revisión 3.7 (29-12-2026): **el 470 exige `modeset=1` desde Linux 6.12, y NVIDIA y la vuelta sola pasan en la GT 740 real** (sección 15). Revisión 3.6 (23-12-2026): **la GT 740 real y la ISO que envejece** (sección 14). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
+- **Estado:** fase 0 cerrada (29-12-2026); sigue la fase 1. Revisión 3.8 (29-12-2026): **notas de la fase 1** (sección 16). Revisión 3.7 (29-12-2026): **el 470 exige `modeset=1` desde Linux 6.12, y NVIDIA y la vuelta sola pasan en la GT 740 real** (sección 15). Revisión 3.6 (23-12-2026): **la GT 740 real y la ISO que envejece** (sección 14). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
 
 ---
 
@@ -134,7 +134,7 @@ La tabla de la especificación está desactualizada. Lo que hay hoy en Void:
 |---|---|---|---|
 | 47 | "Python 3 + GTK 3 **o Qt**" | **[decisión]** **GTK 3 + Python 3**, sin Qt. Es lo que usan las 14 ventanas de Lázaro (`gi.require_version("Gtk", "3.0")`); los motores siguen en `sh`. Portar, no reescribir. | Unas 22.000 líneas de código probado. |
 | 48 | Tabla de 16 herramientas | **[falta]** No están y hacen falta: **`pulso-postinstall`** (solo lo que de verdad depende del equipo; ver #61), **`pulso-fixes`** (heredero de `lazaro-arreglos`: imprescindible en un sistema *rolling*), **`pulso-language`** (#14), **`pulso-graphics`** (#28), **`pulso-repo`** (heredero de `lazaro-repositorio`), **`pulso-install --post-copia`** e instalador de texto (#25), y el **manual** (`lazaro-manual`). | Sin `pulso-fixes`, un cambio en la instalación nunca llega a los equipos ya instalados (regla de `CLAUDE.md` de Lázaro). |
-| 49 | `pulso-updater`: `xbps-install -Su` | **[corregido en rev. 3]** Secuencia fija: (1) `xbps-install -S`, y si hay `xbps` nuevo, `xbps-install -u xbps`; (2) `xbps-install -u pulso-fixes` (paquete aparte, `noarch`, **sin dependencias**: actualizarlo solo no es una actualización parcial); (3) `pulso-fixes --antes` (transiciones de Void, *hold* del #32); (4) `xbps-install -Su`; (5) `pulso-fixes --despues`; (6) Flatpak; (7) aviso de reinicio si cambió el kernel y aviso de **programas que siguen usando librerías viejas** con `xcheckrestart` (de **`xtools-minimal`**, que solo depende de `bash`, `findutils` y `xbps`; `xtools` completo arrastra `git`, `curl` y `make`). El formato de los arreglos gana `# Momento: antes|despues`. **Un actualizador mínimo entra en la fase 1.** | Sin el paso 2, un arreglo "antes" nuevo no podría llegar a tiempo para destrabar la actualización que lo necesita. Void no reinicia servicios al actualizar librerías. |
+| 49 | `pulso-updater`: `xbps-install -Su` | **[corregido en rev. 3]** Secuencia fija: (1) `xbps-install -S`, y si hay `xbps` nuevo, `xbps-install -u xbps`; (2) `xbps-install -u pulso-fixes` (paquete aparte, `noarch`, **sin dependencias**: actualizarlo solo no es una actualización parcial); (3) `pulso-fixes --antes` (transiciones de Void, *hold* del #32); (4) `xbps-install -Su`; (5) `pulso-fixes --despues`; (6) Flatpak; (7) aviso de reinicio si cambió el kernel y aviso de **programas que siguen usando librerías viejas** con `xcheckrestart` (de **`xtools-minimal`**, que solo depende de `bash`, `findutils` y `xbps`; `xtools` completo arrastra `git`, `curl` y `make`). El formato de los arreglos gana `# Momento: antes|despues`. **Un actualizador mínimo entra en la fase 1.** **Rev. 3.8:** antes de todo, `xbps-reconfigure -a` (termina una actualización cortada, que `-Su` da por buena); los paquetes nuevos que pida un arreglo, después de `-Su`; y al final, los kernels viejos (sección 16). | Sin el paso 2, un arreglo "antes" nuevo no podría llegar a tiempo para destrabar la actualización que lo necesita. Void no reinicia servicios al actualizar librerías. |
 | 50 | `pulso-mirrors` cambia `00-repository-main.conf` | **[error]** También hay que cambiar `nonfree`, `multilib` y `multilib-nonfree`. Y siempre **escribir copias en `/etc/xbps.d/`** con el mismo nombre de archivo, nunca editar `/usr/share/xbps.d/`, que xbps y los `void-repo-*` pisan al actualizar (rev. 2). Lista de espejos: la de `xmirror` (`/usr/share/xmirror/mirrors.lst`). | Un archivo de `/etc/xbps.d/` reemplaza al del mismo nombre en `/usr/share/xbps.d/`. |
 | 51 | `pulso-cleaner`: `xbps-remove -Oo` | **[mejora]** `-O` (caché) sin preguntar; `-o` (huérfanos) solo **mostrando la lista y pidiendo confirmación**. Si alguien quita un metapaquete de escritorio, `-o` se lleva medio escritorio. | |
 | 52 | `pulso-kernel`: arranque de prueba solo al cambiar de rama | **[corregido en rev. 2 y 3]** Para **toda** actualización de kernel, con `GRUB_DEFAULT=saved` y `60-pulso-kernel` (#38). **`grubenv` tiene que ser escribible:** GRUB no puede escribirlo sobre Btrfs, LUKS, LVM ni RAID. Regla: **ext4 por defecto**; con LUKS, `/boot` física en ext4 separada, obligatoria. **Versión 1** (rev. 3.1): solo ext4 y ext4 + LUKS, cada uno con su prueba; Btrfs, LVM y RAID no se ofrecen. Si una instalación no la tiene, el arranque de prueba automático se **desactiva** y se avisa. **Confirmación en dos niveles** (`pulso-kernel-confirm`): (1) arranque base (kernel, sistemas de archivos, servicios críticos); (2) gestor de inicio de sesión en marcha y, si corresponde, módulo NVIDIA cargado, sin esperar a que alguien entre a la sesión. Solo con los dos se fija el kernel nuevo. Sin escritorio, basta el nivel 1. Si no se confirma, el siguiente reinicio vuelve solo al kernel anterior (`grub-reboot` es de un solo uso). | Un servicio runit arranca antes que la parte gráfica: confirmar ahí daría por bueno un kernel con pantalla negra. |
@@ -146,7 +146,7 @@ La tabla de la especificación está desactualizada. Lo que hay hoy en Void:
 |---|---|---|---|
 | 54 | Candado abierto en modo `"a"`; `PULSO_LOCK_HELD=1` | **[corregido en rev. 3]** Modo añadir, sí (corrección respecto a Lázaro: usar `8>>`, no `8>`). Pero **no `PULSO_LOCK_HELD`**: el proceso que tiene el candado **le pasa el descriptor abierto** al hijo (un `flock` sobre el mismo descriptor heredado no se bloquea). Además, `pulso-updater` detecta el candado **propio de xbps** (`/var/db/xbps/lock`: xbps espera y escribe "package database locked, waiting...") y lo muestra como "otro programa está instalando". | Una variable de entorno es una puerta para saltarse el candado, y además `pkexec` limpia el entorno: no llegaría. Comportamiento del candado de xbps leído en `lib/pkgdb.c`. |
 | 55 | Bajar privilegios con `su -s /bin/sh usuario` | **[mejora]** `setpriv --reuid --regid --init-groups` con `env -i` y `HOME`, `USER`, `LOGNAME`, `PATH` puestos a mano, o un hijo con `os.setresuid` y entorno limpio. **Identidad real** (rev. 3): el UID sale solo de `PKEXEC_UID` (respaldo `SUDO_UID`/`DOAS_USER` únicamente si el proceso no vino de `pkexec`), y se valida que es numérico, distinto de 0 y que existe en `/etc/passwd`. | `setpriv` no limpia el entorno. |
-| 56 | Firma con `xbps-rindex` | **[aclaración]** Firmar **el índice y cada paquete** (`xbps-rindex --sign` y `--sign-pkg`). La clave pública `/var/db/xbps/keys/<huella>.plist` va en `pulso-base` y, además (rev. 2), **copiada dentro de la imagen live y en el sistema destino antes del primer `xbps-install`**. | Si no, xbps se detiene pidiendo confirmar la huella en la terminal en la primera instalación. |
+| 56 | Firma con `xbps-rindex` | **[corregido en rev. 3.8]** Se firma **cada paquete** (`xbps-rindex --sign-pkg`). El índice **no lleva firma**: `--sign` solo escribe en él la clave pública y quién firma (probado); lo protege HTTPS. xbps corre siempre con la entrada cerrada, porque con una línea vacía acepta una clave desconocida. La clave pública `/var/db/xbps/keys/<huella>.plist` va en `pulso-base` y, además (rev. 2), **copiada dentro de la imagen live y en el sistema destino antes del primer `xbps-install`**. | Si no, xbps se detiene pidiendo confirmar la huella en la terminal en la primera instalación. |
 | 57 | ISO con `void-mklive` en GitHub Actions | **[mejora]** Contenedor de Void en modo `--privileged`, con prueba de humo en la fase 0. **Firma separada** (rev. 3): la compilación y las pruebas corren sin claves; un trabajo aparte, en un *environment* protegido de GitHub y solo en `main` o etiquetas, **descarga los artefactos y solo firma y publica**, sin ejecutar código del repositorio compilado. Nunca `pull_request_target`. | Hoy Lázaro pasa `LAZARO_APK_KEY` al mismo trabajo que compila (limitado a `main`): mejor separarlo desde el principio en Pulso. |
 | 58 | Edición Completa "con drivers propietarios" | **[aclaración]** `nvidia*`, `broadcom-wl-dkms` e `intel-ucode` sí se pueden redistribuir (están en `nonfree`, no son `restricted`). `hplip-plugin` y `b43-firmware` **no**. La Completa pesa más de 2 GB: no cabe en una *release* de GitHub; usar SourceForge, como Lázaro. | |
 | 59 | (no estaba) | **[falta]** Regla equivalente a la de `CLAUDE.md` de Lázaro: todo cambio en la instalación que los equipos ya instalados también necesitan va con su arreglo en `pulso-fixes`, en el mismo PR, y una prueba lo comprueba. | En un sistema *rolling* es todavía más importante que en Alpine. |
@@ -190,7 +190,7 @@ La tabla de la especificación está desactualizada. Lo que hay hoy en Void:
 | Init y servicios | runit; servicios base del #22 |
 | Sesión | `elogind` + `dbus` + `polkit` en los tres escritorios. Gestor de sesión: **LightDM** para XFCE y LXQt, **SDDM** para Plasma |
 | Registros | `socklog-void` (rotación de `svlogd`, 10 × 1 MB) |
-| Memoria | `zramen` (`zstd`, 50 % de la RAM), `earlyoom`, `sysctl` y MGLRU por `/sys` del #17 |
+| Memoria | `zramen` (`zstd`, 50 % de la RAM) y `earlyoom`, con servicios propios de Pulso (rev. 3.8); `sysctl` y MGLRU por `/sys` del #17 |
 | Initramfs | dracut, `hostonly` + `sloppy` + controladores de almacenamiento básicos + `zstd`, igual para todos los kernels |
 | Tareas periódicas | `snooze -t` con marca de tiempo en servicios runit: TRIM semanal, limpieza de caché, aviso de actualizaciones, arreglos pendientes |
 | Hora | `chronyd` |
@@ -303,6 +303,9 @@ Entregable: un informe corto (pasa / no pasa) y el esqueleto del
 repositorio `pulso-linux`.
 
 ### Fase 1. Base instalable
+
+Qué va en cada PR, qué se comprobó, las pruebas (F1-1 a F1-16) y lo que
+depende de Julián: [notas-fase-1.md](notas-fase-1.md).
 
 1. Repositorio de paquetes firmado (`xbps-rindex --sign` y `--sign-pkg`)
    y publicación automática.
@@ -549,7 +552,7 @@ de Pulso (GIF de 3 s, en `/mnt/project-files/pulso/marca/plymouth-base.gif`).
   `nvidia-drm.modeset=1` de fábrica, pero la 470 no tiene `fbdev`: en el
   initramfs Plymouth usa el framebuffer del firmware o de GRUB. Falta
   ver en la GT 740 si aguanta el cambio cuando carga `nvidia-drm`
-  (fase 1).
+  (fase 2, cuando el instalador ponga el controlador).
 
 **Diseño del tema `pulso`** (fase 1):
 
@@ -721,3 +724,33 @@ imagen, y a los 2 minutos volvió sola a XFCE con `vesa`.
   que ofrece esa BIOS, así que el modo seguro llega hasta ahí. Sin
   framebuffer, `vesa` necesita además los rangos del monitor escritos a
   mano.
+
+## 16. Revisión 3.8: notas de la fase 1 (29-12-2026)
+
+Las condiciones y las pruebas de la fase 1 están en
+[notas-fase-1.md](notas-fase-1.md); su sección 10 compara lo de antes y
+lo de ahora. Salió de compilar xbps 0.60.7 y correrlo con repositorios de
+prueba, y de leer `void-mklive`, `void-runit` y el módulo `partition` de
+Calamares.
+
+- **#56, firma:** `xbps-rindex --sign` no firma el índice, solo le pone la
+  clave pública. Lo firmado es cada paquete.
+- **#49, actualizador:** xbps termina en 0 sin internet, y también cuando
+  una actualización anterior se cortó y dejó paquetes sin configurar. El
+  actualizador tiene que darse cuenta de las dos cosas por su cuenta.
+- **Sección 14, paquetes nuevos:** los que pida un arreglo se instalan
+  después de `-Su`, con el sistema ya entero y antes de reiniciar.
+- **Archivos de otros paquetes:** xbps solo ve el choque cuando los dos
+  paquetes van en la misma transacción. Pulso no pone archivos de otro
+  paquete, y la CI lo revisa.
+- **#25b, restos de la live:** lo que solo sirve en la live va en un
+  paquete `pulso-live`, que `--post-copia` quita con una orden.
+- **#28, modo gráfico seguro:** lo elige sola una Kepler y lo hereda el
+  sistema instalado.
+- **Particiones:** `/boot` aparte solo con cifrado necesita un parche
+  corto en Calamares. La pantalla de particiones real todavía no se
+  probó: en la fase 0 el particionado era simulado.
+- **#52, `saved_entry`:** la primera entrada del menú hasta que la fase 2
+  traiga `60-pulso-kernel`.
+- **#19, kernels viejos:** lo mínimo pasa a la fase 1, porque un `/boot`
+  de 1 GiB se llena antes.

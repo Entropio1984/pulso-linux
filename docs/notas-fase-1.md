@@ -1,0 +1,373 @@
+# Notas de implementación para la fase 1 de Pulso Linux
+
+Acompañan a [plan-pulso-linux.md](plan-pulso-linux.md) (revisión 3.8).
+Dicen qué va en cada parte de la fase 1, qué se comprobó antes de
+escribir código, qué falta comprobar y con qué prueba se da por buena.
+
+- **Fecha:** 29-12-2026. Para revisión de Julián; el código empieza
+  después.
+- **Origen:** la lista de la fase 1 del plan (sección 3) y lo que la
+  fase 0 dejó pendiente.
+- **Verificado contra:** el código de xbps 0.60.7 (`b834536`),
+  `void-mklive` (`92e580a`), `void-packages` (`b0e79af`), `void-runit`
+  (`8a77597`), el módulo `partition` de Calamares (3.3.15) y Lázaro
+  (`1bfea55`). xbps además se compiló y se corrió con repositorios de
+  prueba y un servidor que redirige como GitHub.
+- **Marcas:** ✅ probado (con xbps, o en la fase 0) · 📖 leído en el
+  código, falta probarlo · 🔎 no se sabe todavía: es lo primero que hace
+  esa parte · ✏️ cambia lo que decía el plan (resumen en la sección 10).
+
+---
+
+## 0. Resumen
+
+Al terminar la fase 1 hay una **ISO Ligera con XFCE que se instala sin
+internet, se actualiza sin terminal y se repara sola** con
+`pulso-fixes`. Son seis partes, cada una en su PR:
+
+| Parte | Qué entrega | Necesita |
+|---|---|---|
+| 1. Repositorio firmado | La CI compila, prueba, firma y publica los paquetes | la clave de Julián, solo para publicar |
+| 2. `pulso-base` y XFCE | La configuración del sistema y del escritorio, en paquetes | parte 1 |
+| 3. ISO Ligera | La live con la marca, el modo gráfico seguro y menos de 2 GiB | parte 2 |
+| 4. Instalador | Calamares y `pulso-install --post-copia` de verdad | parte 3 |
+| 5. Arreglos y actualizador | `pulso-fixes`, `pulso-updater` mínimo y su prueba | parte 4 |
+| 6. Instalador de texto | La salida para cuando el escritorio no abre | parte 4 |
+
+Después salen la **versión 0.1** y la prueba en el ASUS K53SV. Es el
+primer momento en que hace falta un equipo real: hasta ahí todo se prueba
+en QEMU.
+
+---
+
+## 1. Lo que depende de Julián
+
+| Qué | Cuándo | Mientras tanto |
+|---|---|---|
+| **Crear la clave que firma los paquetes** y guardarla en GitHub, con una copia fuera de internet. La parte 1 trae un script que la crea y los pasos. La clave privada no pasa por el chat ni por el repositorio. | Antes de la primera publicación | La CI firma con una clave de un solo uso: ninguna parte se frena |
+| **Decir si se puede borrar el disco del K53SV**, o si hay que instalar al lado de lo que tiene. | Antes de la prueba | La guía de esa prueba empieza por la live, que no toca el disco |
+| **Aprobar el aspecto:** Plymouth definitivo, fondo, pantalla de inicio y pantallas del instalador, con capturas. | Partes 3 y 4 | Se sigue con lo aprobado en la fase 0 |
+| **Sacar la versión 0.1** desde Actions, como en Lázaro. | Al final | |
+| **Probar en el K53SV** con una guía corta. | Con la 0.1 | |
+
+Decisiones ya tomadas en estas notas, que se pueden cambiar en la
+revisión:
+
+| Decisión | Por qué |
+|---|---|
+| Los paquetes se publican en una Release fija (`repo`) de `pulso-linux` | Es lo que ya hace Lázaro; no cuesta nada y no tiene límite de descargas |
+| Las mejoras llegan a los equipos **solo con versiones numeradas**. Excepción: lo que Void obliga a recompilar (`nvidia470` con un kernel o un Xorg nuevo) | La misma regla que Julián puso en Lázaro (16-11-2026) |
+| Cada publicación espera la aprobación de Julián en GitHub | Nadie más, ni la CI, puede firmar por su cuenta |
+| La instalación no actualiza: deja el sistema como la ISO y el actualizador lo pone al día al primer inicio | Instala igual con y sin internet, y tarda lo mismo |
+| Los equipos bajan de Void por el espejo mundial (Fastly) | Es el que usó la CI en toda la fase 0; `pulso-mirrors` lo podrá cambiar |
+
+---
+
+## 2. Parte 1: repositorio firmado
+
+### Qué entra
+
+- **Compilar solo lo nuevo.** La CI compila las plantillas de `srcpkgs/`
+  cuya versión no está publicada. Las demás se bajan ya compiladas.
+- **Firmar con una clave de un solo uso** en los PR: todas las pruebas
+  corren sin la clave de verdad.
+- **Publicar en un trabajo aparte** (#57), dentro de un *environment*
+  protegido: no compila nada, comprueba que la clave privada es la pareja
+  de la pública del repositorio, firma en un contenedor sin red, sube los
+  paquetes y, al final, el índice. Otro trabajo, sin claves, instala todo
+  desde la dirección real en un Void limpio.
+- **Una versión publicada no se toca.** Si cambia una plantilla y no su
+  `revision`, la CI falla.
+- **Limpieza:** se guardan las tres últimas versiones de cada paquete.
+- **Seguir a Void:** una vez por semana la CI prueba con la revisión de
+  `void-packages` más nueva que Void ya compiló, y avisa si se puede
+  adelantar `VOID_PACKAGES_REV` (plan, sección 12).
+
+### Comprobado
+
+- ✏️ ✅ **El índice no lleva firma.** `xbps-rindex --sign` solo escribe en
+  él la clave pública y quién firma. Lo firmado es cada paquete (`.sig2`).
+  Quien controlara el servidor podría mostrar una lista vieja, pero no
+  colar un paquete: con uno cambiado, xbps se negó y lo borró. La lista
+  la protege HTTPS. Corrige el #56.
+- ✏️ ✅ **Una clave desconocida se acepta con Enter.** Con `-y` y sin
+  entrada, xbps se niega; con una línea vacía, la importa. Los motores de
+  Pulso llaman a xbps siempre con la entrada cerrada, y la clave va
+  puesta de antemano.
+- ✅ El archivo de la clave (`/var/db/xbps/keys/<huella>.plist`) sale de
+  la clave pública con un script corto: la huella es la misma que calcula
+  xbps.
+- ✅ xbps sigue las redirecciones de GitHub y retoma una descarga
+  cortada.
+- ✅ **`xbps-rindex -a` no avisa** si un paquete cambió sin subir su
+  versión: lo salta y termina bien. Lo tiene que ver la CI.
+- ✅ **`xbps-rindex -c` borra del índice** lo que no esté en la carpeta:
+  no se usa al publicar por partes.
+- 📖 En un repositorio público son gratis los
+  [*environments* con aprobación](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments),
+  y un trabajo no ve sus secretos hasta que se aprueba. Una
+  [Release](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
+  admite 1.000 archivos de hasta 2 GiB, sin límite de descargas.
+
+### Falta comprobar
+
+- 🔎 Reemplazar el índice de una Release: cuánto tiempo falta el archivo
+  entre borrar el viejo y poner el nuevo. Se prueba en una Release aparte
+  (`repo-pruebas`).
+
+---
+
+## 3. Parte 2: `pulso-base` y el escritorio XFCE
+
+### Qué entra en `pulso-base`
+
+| Pieza | Cómo | Estado |
+|---|---|---|
+| Nombre del sistema (`/usr/lib/os-release`, `/etc/issue`) | El archivo es de `base-files`. `pulso-base` lo escribe al instalarse y un `noextract` evita que una actualización lo pise. `ID=pulso`, `ID_LIKE=void` | ✏️ ✅ |
+| Repositorios y clave | `00-pulso.conf`, la clave, y los cuatro repositorios de Void | ✅ |
+| Recorte | `10-pulso-trim.conf`: ayuda, manuales, firmware de servidores (#14, #15) | ✅ |
+| Memoria | Servicios propios `pulso-zram` (`zstd`, 50 %) y `pulso-earlyoom`, que usan los programas de Void. Sus ajustes van en `/etc/pulso/` | ✏️ 📖 |
+| Kernel | `sysctl` en `/usr/lib/sysctl.d/`; lo que no es `sysctl` (MGLRU, páginas gigantes, `dirty_bytes` según la RAM) en la etapa 1 de runit | 📖 |
+| Tareas | `pulso-trim` y `pulso-cleanup`, con `snooze -t`. Esperan 10 minutos tras el arranque y corren con prioridad baja | 📖 |
+| Arranque | dracut del #18 y cierre de Plymouth al final de la etapa 1 | ✅ |
+| Sonido | Los enlaces de PipeWire (2.2) | ✅ |
+| Discos | Regla de `udev` con BFQ para los mecánicos (#41) | 📖 |
+| Lista de servicios | Un solo archivo que leen la ISO, `--post-copia` y las pruebas | por escribir |
+
+### Regla: ningún archivo de otro paquete ✏️ ✅
+
+xbps no siempre avisa cuando dos paquetes traen el mismo archivo. Si van
+en la misma transacción, falla **la actualización entera** (código 17).
+Si van en momentos distintos, gana el último sin decir nada. Un archivo
+de Pulso puesto en la carpeta de otro paquete puede chocar el día que
+Void agregue uno igual.
+
+Por eso `pulso-zram` y `pulso-earlyoom` son servicios propios, en vez de
+retocar `/etc/sv/zramen/conf`, que es de `zramen`. Y la CI compara las
+listas de archivos, porque xbps no alcanza.
+
+### `pulso-desktop-xfce`
+
+- **Los ajustes van en una carpeta propia** (`/etc/xdg/pulso`), que XFCE
+  lee antes que `/etc/xdg`. No se usa `/etc/skel`: así una mejora puede
+  llegar también a las cuentas que ya existen, sin pisar lo que cada
+  persona cambió (lo comprueba F1-5).
+- **Los programas que alguien puede querer quitar van sueltos**
+  (Firefox, mpv, el visor de PDF), no como dependencias: xbps no deja
+  quitar una dependencia (✅ código 19).
+- **Aspecto:** fondo y pantalla de inicio del kit, icono de Pulso en el
+  menú, tipografía Inter.
+- 🔎 Dónde se pone `XDG_CONFIG_DIRS` para que valga en toda la sesión.
+  LightDM abre XFCE con `/etc/lightdm/Xsession`, que es de Void.
+
+---
+
+## 4. Parte 3: ISO Ligera con XFCE
+
+### Qué entra
+
+- ✏️ ✅ **Paquete `pulso-live`.** Todo lo que solo sirve en la live
+  (Calamares, instalador de texto, lanzador, elección de la gráfica)
+  cuelga de él. `--post-copia` lo quita con una orden y con él se van
+  Calamares y las bibliotecas que nadie más usa. Queda poco que limpiar a
+  mano (#25b).
+- ✅ **Recortes de la fase 0:** initrd sin red ni nouveau (de 235 a 95
+  MiB; se vuelve a medir con Plymouth), firmware de servidores fuera
+  desde el primer paquete y sin LibreOffice.
+- **Límite de tamaño:** la CI falla si pasa de 2 GiB. También mide la ISO
+  con LXQt adentro, que entra en la fase 4, para no llevarse la sorpresa
+  después.
+- **Un solo menú** para BIOS y UEFI (✅ viene de `iso/gt740`), con lista
+  fija de resoluciones: Pulso, modo gráfico seguro, copiar a la memoria e
+  instalador de texto.
+- **Plymouth definitivo:** el diseño ya aprobado, con menos memoria y con
+  el fondo entero también en 6.12. Si el tema no alcanza para eso, va un
+  Plymouth más nuevo en el repositorio de Pulso.
+- **Zram de la live**, etiqueta `PULSO_LIVE` (con la de Void, dos USB
+  conectados se confunden) y usuario `pulso` con clave `pulso` para las
+  consolas de texto.
+
+### Modo gráfico seguro
+
+- ✏️ Se pide con `pulso.video=seguro`, no con `nomodeset`: con esa
+  palabra, void-mklive apaga LightDM.
+- ✅ En BIOS usa `vesa` y `logind-check-graphical=false`, probado en la
+  GT 740 real. En UEFI le toca a `simpledrm` (🔎 falta probarlo).
+- **Una Kepler como gráfica principal lo elige sola.** La decisión se
+  toma en la etapa 1, antes de cargar nouveau, que ya no está en el
+  initrd. Es `lazaro-graficas` con esa regla nueva: la GT 740 llegaría al
+  escritorio sin tocar el menú, y con `pulso.video=normal` se puede pedir
+  lo contrario. En un portátil con Intel o AMD manejando la pantalla,
+  como el K53SV, nouveau carga normal.
+
+### Falta comprobar
+
+- 🔎 **Visor de PDF** sin WebKit: se miden `evince`, `xreader` y
+  `qpdfview` y queda el más liviano. Si ninguno conviene, Firefox abre
+  los PDF, como en la live de Lázaro.
+- 🔎 **Ventoy en la CI**, en modo normal y en modo grub2. Los problemas
+  de la GT 740 salieron de ahí, y Julián arranca siempre con Ventoy.
+
+---
+
+## 5. Parte 4: instalador
+
+### Qué entra
+
+- **`pulso-install --post-copia`**, desde el prototipo que pasó la
+  fase 0, y **`pulso-calamares`** con `pulsoextras`, la marca y el parche
+  de los botones en inglés. Textos en español, inglés y portugués.
+- ✏️ **Sin internet.** `pulso-base` y el escritorio ya vienen en la ISO:
+  no hay nada que bajar.
+- ✏️ **El modo gráfico seguro se hereda.** Si la live arrancó así, el
+  sistema instalado también. Si no, el primer arranque de una GT 740
+  sería una pantalla negra.
+- ✏️ **GRUB:** `GRUB_DEFAULT=saved` apuntando a la primera entrada, que
+  es siempre el kernel más nuevo. Si quedara guardado el nombre de una
+  versión, los kernels nuevos no se usarían nunca hasta que la fase 2
+  traiga `60-pulso-kernel`.
+- **Windows al lado:** aparece en el menú de GRUB, y el reloj queda en
+  hora local (#65).
+- **Pasos 5, 6 y 8 del 2.3** (`pulso-hwprofile`, `pulso-drivers`,
+  `pulso-postinstall`): son de la fase 2. `--post-copia` los llama solo
+  si están.
+
+### La pantalla de particiones ✏️ 📖
+
+En la fase 0 el particionado era simulado: la pantalla real de Calamares
+no se probó nunca. Lo que dice su código:
+
+- `partitionLayout` crea siempre las mismas particiones, con o sin
+  cifrado. `noEncrypt` deja `/boot` sin cifrar, pero no existe "solo si
+  hay cifrado".
+- Sin tocarlo, **todas** las instalaciones llevarían `/boot` aparte. En
+  un disco MBR con tres particiones primarias no habría lugar para las
+  dos nuevas (el máximo es cuatro).
+- **Solución:** un parche corto en `pulso-calamares`, para que `/boot`
+  (ext4, 1 GiB) aparezca solo con cifrado. Quedan los dos esquemas que ya
+  arrancaron en la fase 0.
+- Además: solo ext4, sin LVM, sin partición de intercambio (hay zram),
+  LUKS2, y sin el aviso de "`/boot` no está cifrada", que es a propósito.
+
+### Falta comprobar
+
+- 🔎 LUKS2 en un equipo de 2 GiB: el cálculo de la clave puede pedir
+  hasta 1 GiB, con la live y Calamares abiertos.
+- 🔎 El mismo parche en Calamares 3.4.3, que es la que compila la CI.
+
+---
+
+## 6. Parte 5: `pulso-fixes` y `pulso-updater`
+
+### La secuencia del actualizador ✏️
+
+| Paso | Qué hace | Por qué |
+|---|---|---|
+| 1 | `xbps-reconfigure -a` | ✅ Tras un corte de luz a mitad de una actualización, el siguiente `xbps-install -Su` **dice que todo está bien** (código 0) y deja paquetes sin configurar. Un kernel nuevo quedaría sin initramfs. Esta orden lo termina |
+| 2 | `xbps-install -S` | ✅ **Sin internet también termina en 0.** El actualizador lee las líneas `ERROR: [reposync]`; si no, diría "todo al día" sin conexión |
+| 3 | `xbps-install -u xbps`, si hay uno nuevo | 📖 Sin eso, `-Su` se niega |
+| 4 | Actualiza `pulso-fixes` y corre los arreglos de "antes" | #49 |
+| 5 | `xbps-install -Suy`, con la entrada cerrada | |
+| 6 | Instala los paquetes que pida un arreglo | ✏️ Cierra lo que quedó abierto en la sección 14 del plan: el sistema ya está entero, así que no es una actualización parcial, y todavía no se reinició |
+| 7 | Arreglos de "después" y Flatpak, si está | #49 |
+| 8 | Quita kernels viejos | ✏️ Ver abajo |
+| 9 | Aviso de reinicio y de programas con librerías viejas | #49 |
+
+- ✏️ **Kernels viejos.** Void deja en el disco los archivos de cada
+  versión del kernel (solo el initramfs son 29 MB). Con cifrado, `/boot`
+  mide 1 GiB: en unos meses se llena y la actualización falla. No puede
+  esperar a `pulso-cleaner` (fase 3): se conservan el kernel en uso y el
+  último de cada serie, y los demás se quitan uno por uno con
+  `vkpurge rm VERSIÓN`.
+- **La ventana** es la de `lazaro-actualizador`: lee un registro en vez
+  de estar conectada al motor, así que cerrarla no corta nada. Dice con
+  palabras qué pasó: sin internet, disco lleno u otro programa
+  instalando (✅ xbps escribe "package database locked, waiting..." y
+  espera).
+- ✅ Si la persona cambió un archivo de configuración, xbps lo respeta y
+  deja el nuevo al lado (`archivo.new-VERSIÓN`).
+
+### `pulso-fixes`
+
+Port de `lazaro-arreglos` con las reglas de su `LEEME.md` y la línea
+`# Momento: antes|despues`. Desde la versión 0.1 rige la regla de
+`CLAUDE.md`: un cambio en la instalación que los equipos ya instalados
+necesitan va con su arreglo en el mismo PR.
+
+### La prueba de actualización
+
+- **En cada PR:** el disco que dejó la prueba del instalador se
+  actualiza a los paquetes del PR y se reinicia.
+- **Una vez por semana**, desde la 0.1: se instala la última ISO
+  publicada y se actualiza al Void de ese día. Es la que avisa cuando
+  Void rompe algo, antes de que lo cuente un usuario.
+
+---
+
+## 7. Parte 6: instalador de texto
+
+- Port de `lazaro-instalar-texto`. Particiona solo (disco entero, ext4 o
+  LUKS) y llama **al mismo** `--post-copia`.
+- 📖 runit elige el grupo de servicios por una palabra de la línea del
+  kernel: la entrada del menú agrega `pulso-texto`, que no abre LightDM
+  y pone el instalador en la primera consola.
+- Si el escritorio de la live no abre, la consola dice cómo empezarlo.
+
+---
+
+## 8. Pruebas de la fase 1
+
+Las de la fase 0 siguen corriendo.
+
+| # | Parte | Prueba | Pasa si |
+|---|---|---|---|
+| F1-1 | 1 | Firma | con la clave puesta instala sin preguntar; con otra clave o con un paquete cambiado, se niega |
+| F1-2 | 1 | Publicación | todo se instala desde la dirección real; una versión repetida se rechaza; si la subida se corta, sigue sirviendo lo anterior |
+| F1-3 | 2 | `pulso-base` en un Void limpio | ningún archivo de otro paquete; `xbps-pkgdb -a` sin quejas; la marca sigue después de actualizar `base-files` |
+| F1-4 | 2 | Sistema en marcha | zram, earlyoom, `sysctl`, sonido, registros y hora como dice la tabla; una tarea atrasada corre al encender |
+| F1-5 | 2 | XFCE | una cuenta nueva sale con los ajustes de Pulso; una mejora llega a otra que ya existía y respeta lo que cambió |
+| F1-6 | 3 | Tamaño | la ISO pesa menos de 2 GiB o la CI falla |
+| F1-7 | 3 | Arranque de la live | llega a XFCE con 2 GiB de RAM en BIOS y UEFI, y también desde Ventoy |
+| F1-8 | 3 | Modo gráfico seguro | llega a XFCE a 1024x768 o más, en BIOS y UEFI; una Kepler simulada lo elige sola |
+| F1-9 | 3 | Plymouth | fondo entero con los dos kernels, pedido de clave visible y menos memoria que el de la fase 0 (28 MiB) |
+| F1-10 | 4 | Instalación desde la ISO, con la pantalla de particiones real | ext4 y LUKS, en BIOS y UEFI, sin red y con 2 GiB de RAM |
+| F1-11 | 4 | Sistema instalado | sin restos de la live; servicios de la lista, ni uno más; arrancan los dos kernels; hereda el modo seguro |
+| F1-12 | 4 | Al lado de otro sistema | una partición con el arranque de Windows queda intacta y aparece en el menú |
+| F1-13 | 5 | Actualización | corre la secuencia entera, borra los kernels que sobran y vuelve a arrancar |
+| F1-14 | 5 | Problemas al actualizar | sin red, con el disco lleno, con otro xbps abierto o con un corte a la mitad: lo dice, y el segundo intento termina |
+| F1-15 | 6 | Instalador de texto | sin escritorio, deja el mismo sistema que F1-10 |
+| F1-16 | 0.1 | ASUS K53SV | dibuja la Intel, y andan el wifi, el sonido, el panel táctil, el brillo, la batería, la suspensión (ida y vuelta) y la primera actualización |
+
+La F1-16 es una sola visita al equipo: la guía va en orden, y un programa
+junta los datos en un archivo para no depender de las fotos. Con la misma
+ISO, un arranque en la GT 740 confirma que el modo seguro se elige solo
+(F1-8): tiene que llegar al escritorio sin tocar el menú.
+
+---
+
+## 9. Lo que queda fuera de la fase 1
+
+- **Fase 2:** NVIDIA, Broadcom, firmware y microcódigo según el equipo,
+  Bluetooth, el arranque de prueba de kernels nuevos (#52) y el aviso de
+  Secure Boot. Hasta entonces, si un kernel nuevo no arranca hay que
+  elegir el otro en el menú de GRUB.
+- **Fase 3:** la bienvenida, los espejos, la limpieza completa, los
+  idiomas y el aviso automático de que hay actualizaciones.
+- **Fase 4:** impresoras, Flathub, LXQt, Plasma y la ISO Completa.
+
+---
+
+## 10. Lo que cambia en el plan
+
+| Punto | Antes | Ahora | Por qué |
+|---|---|---|---|
+| #56 | Firmar el índice y cada paquete | Se firma cada paquete; el índice solo lleva la clave pública | `xbps-rindex --sign` no firma el índice |
+| #56 | La clave va puesta para que xbps no se detenga | Además, xbps siempre con la entrada cerrada | Una línea vacía acepta una clave desconocida |
+| 2.2 | `zramen` y `earlyoom` con sus servicios de Void | Servicios propios de Pulso que usan esos programas | No tocar archivos de otro paquete |
+| #25b | Limpiar los restos de la live uno por uno | Un paquete `pulso-live` que se quita con una orden | Menos que olvidar |
+| 2.3 | `--post-copia` instala `pulso-base` y el escritorio | Ya vienen en la ISO: solo se comprueban | Instalar sin internet |
+| #28 | Modo seguro en la live | También en el sistema instalado, y automático en Kepler | Evitar el primer arranque en negro |
+| 2.4 (notas de la fase 0) | `/boot` aparte con LUKS | Igual, pero necesita un parche en Calamares | Su diseño de particiones no distingue si hay cifrado |
+| #52 | `saved_entry` con el nombre de la versión | La primera entrada, hasta la fase 2 | Sin `60-pulso-kernel`, el kernel nuevo no se usaría |
+| #49 | Secuencia de 7 pasos | Termina primero lo que quedó a medias, reconoce la falta de internet e instala paquetes nuevos después de `-Su` | xbps termina en 0 en los dos primeros casos |
+| #19 | Los kernels viejos, en la fase 3 | Lo mínimo, en el actualizador de la fase 1 | `/boot` se llena |

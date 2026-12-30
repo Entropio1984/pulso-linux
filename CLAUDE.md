@@ -16,6 +16,7 @@
   portugués con `.po`. Los scripts internos y los documentos del
   repositorio van en español.
 - **Plan y decisiones:** `docs/plan-pulso-linux.md` (plan corregido),
-  `docs/notas-fase-0.md` (condiciones de la fase 0) y
+  `docs/notas-fase-0.md` y `docs/notas-fase-1.md` (condiciones y pruebas
+  de cada fase) y
   `docs/arquitectura-x86-64-v3-v4.md` (optimización futura, no entra en
   la versión 1).
