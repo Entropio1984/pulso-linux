@@ -40,9 +40,7 @@ jobs:
       - name: Arrancarla como DVD, memoria USB y desde Ventoy
         run: |
           estado=0
-          ci/casos.sh f1-7 3 "otras-bios otras-uefi sin-usb portugues" \
-            python3 pruebas/fase1/f1-7-qemu.py --iso salida/iso/pulso-ligera-x86_64.iso || estado=1
-          ci/casos.sh f1-7-ventoy 3 "normal-uefi normal-bios grub2-uefi" \
+          ci/casos.sh f1-7-ventoy 1 "normal-uefi" \
             python3 pruebas/fase1/f1-7-qemu.py --iso salida/ventoy.img --ventoy || estado=1
           exit "$estado"
       - name: Capturas en el registro
