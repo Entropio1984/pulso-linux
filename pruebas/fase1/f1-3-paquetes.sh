@@ -112,9 +112,19 @@ sin_quejas "xbps-pkgdb -a sin quejas con todos"
 # Lo que /run/pulso tiene desde la etapa 1 de cualquier arranque. Los
 # enlaces "supervise" apuntan a carpetas que crea runit.
 /usr/libexec/pulso/video
+mapfile -t recorte < <(sed -n 's/^noextract=//p' /etc/xbps.d/10-pulso-trim.conf)
+recortado() { # ARCHIVO: es de los que Pulso no guarda en el disco (los manuales)
+	local patron
+	for patron in "${recorte[@]}"; do
+		# shellcheck disable=SC2053 # es un patrón
+		[[ $1 != $patron ]] || return 0
+	done
+	return 1
+}
 for p in $PROPIOS; do
 	xbps-query -f "$p" | sed 's/ -> .*//' > "$T/$p"
-	rotos=$(grep -v '^/etc/sv/.*/supervise$' "$T/$p" | while read -r a; do [ -e "$a" ] || echo "$a"; done)
+	rotos=$(grep -v '^/etc/sv/.*/supervise$' "$T/$p" |
+		while read -r a; do [ -e "$a" ] || recortado "$a" || echo "$a"; done)
 	if [ -z "$rotos" ]; then
 		pasa "$p: ningún enlace roto ni archivo que falte ($(wc -l < "$T/$p"))"
 	else
