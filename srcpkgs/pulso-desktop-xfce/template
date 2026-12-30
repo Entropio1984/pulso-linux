@@ -42,8 +42,9 @@ do_install() {
 
 	# Modo gráfico seguro: Xorg y LightDM no miran /run. La etapa 1 escribe
 	# siempre los dos archivos (/usr/libexec/pulso/video, de pulso-base).
-	vmkdir etc/X11/xorg.conf.d
-	ln -s /run/pulso/xorg.conf ${DESTDIR}/etc/X11/xorg.conf.d/10-pulso-video.conf
+	# Los paquetes de Void no pueden traer nada en /etc/X11/xorg.conf.d.
+	vmkdir usr/share/X11/xorg.conf.d
+	ln -s /run/pulso/xorg.conf ${DESTDIR}/usr/share/X11/xorg.conf.d/10-pulso-video.conf
 	ln -s /run/pulso/lightdm.conf ${DESTDIR}/usr/share/lightdm/lightdm.conf.d/60-pulso-video.conf
 
 	vinstall ${FILESDIR}/servicios 644 usr/share/pulso/servicios pulso-desktop-xfce

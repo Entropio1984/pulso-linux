@@ -18,7 +18,7 @@
 #
 # Deja en /run/pulso, que se vuelve a crear en cada arranque:
 #   video          lo que decidió y por qué (variables de sh)
-#   xorg.conf      lo que carga Xorg (enlace en /etc/X11/xorg.conf.d)
+#   xorg.conf      lo que carga Xorg (enlace en su xorg.conf.d)
 #   lightdm.conf   lo que carga LightDM (enlace en su lightdm.conf.d)
 # Los dos últimos existen siempre, con solo un comentario en modo normal:
 # así nunca hay un enlace roto. En modo seguro frena además a los
