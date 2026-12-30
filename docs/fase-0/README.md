@@ -25,11 +25,23 @@ La ISO de prueba también responde dos preguntas de las notas: si la
 SquashFS trae `/boot/grub` (1.4) y qué grupos de `users.conf` existen en
 Void (1.1). Quedan en el artefacto `informe-iso`.
 
-## Lo que falta en la fase 0
+## Cierre (29-12-2026)
 
-| Prueba | Qué hace falta |
+Las 16 pruebas están hechas y 15 pasan. La otra es F0-15: la Ligera se
+pasa de 2 GiB. Los recortes ya están decididos ([informe](informe.md),
+sección 3) y se aplican en la fase 1.
+
+F0-14 no corre en la CI: la hizo Julián en su equipo (GT 740, BIOS,
+Ventoy, HDMI) con la ISO de [`iso/gt740`](../../iso/gt740/LEEME.md).
+
+| Qué pedía | Qué pasó |
 |---|---|
-| F0-14 | GT 740 real: la prueba la hace Julián con la ISO de [`iso/gt740`](../../iso/gt740/LEEME.md). El 29-12-2026 NVIDIA dibujó a 2560x1440 con `nvidia-drm.modeset=1` (sección 15 del plan); falta la vuelta sola al video básico. |
+| NVIDIA dibuja el escritorio a la resolución del monitor | XFCE a 2560x1440 y 59,95 Hz con `linux-lts` 6.12.123 y `nvidia470`, sin agregar nada al arranque |
+| Si nadie confirma la imagen, vuelve solo al modo seguro | A los 2 minutos quitó los módulos de NVIDIA y abrió XFCE otra vez con `vesa`, a 1280x1024 |
+
+Queda para la fase 2, cuando el instalador ponga el controlador: ver el
+OpenGL de NVIDIA en ese equipo. La foto salió antes de que apareciera esa
+línea del informe.
 
 ## Repetir solo la instalación
 

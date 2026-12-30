@@ -8,7 +8,8 @@
   para el initrd. Cada trabajo deja su resumen en la pestaña *Summary*.
 - **Alcance:** lo que se prueba en la CI sin instalar en un disco. La
   instalación en QEMU (segunda parte) y la GT 740 quedan para el
-  siguiente PR (ver [README](README.md), "Lo que falta").
+  siguiente PR. Ya están hechas: [segunda
+  parte](informe-segunda-parte.md) y [cierre](README.md#cierre-29-12-2026).
 
 ## Resultado
 
