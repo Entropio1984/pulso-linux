@@ -13,13 +13,11 @@
 set -euo pipefail
 
 RAIZ=$(cd "$(dirname "$0")/../../.." && pwd)
+# shellcheck source=../../../ci/raiz.sh
+. "$RAIZ/ci/raiz.sh"
 AQUI=$RAIZ/pruebas/fase1/sistema
 S=$RAIZ/salida/sistema
 mkdir -p "$S"
-
-REPO=$(mktemp -d)
-find "$1" -name 'pulso-*.xbps' -exec cp -n {} "$REPO/" \;
-xbps-rindex -a "$REPO"/*.xbps > /dev/null
 
 M=$(mktemp -d)
 truncate -s 10G "$S/disco.img"
@@ -27,30 +25,10 @@ mkfs.ext4 -q -F -L pulso-raiz "$S/disco.img"
 mount -o loop "$S/disco.img" "$M"
 trap 'umount -R "$M" 2>/dev/null || umount -Rl "$M"' EXIT
 
-mkdir -p "$M"/{dev,proc,sys,run} "$M/var/db/xbps/keys"
-mount --rbind --make-rslave /dev "$M/dev"
-mount -t proc proc "$M/proc"
-mount --rbind --make-rslave /sys "$M/sys"
-cp /var/db/xbps/keys/* "$M/var/db/xbps/keys/"
-
-# Los repositorios del contenedor más el de esta corrida. El recorte de
-# Pulso va desde el primer paquete, como en la ISO.
-CONF=$(mktemp -d)
-cp /etc/xbps.d/*.conf "$RAIZ/srcpkgs/pulso-base/files/xbps.d/10-pulso-trim.conf" "$CONF/"
-echo "repository=$REPO" > "$CONF/0-prueba.conf"
-
-echo "::group::Instalar el sistema"
-inicio=$(date +%s)
 # mousepad está entre los favoritos del menú y viene suelto en la lista de
 # la ISO: si falta, Whisker lo borra de los ajustes de la cuenta.
-sh "$RAIZ/ci/xbps-install-reintento.sh" -Sy -r "$M" -C "$CONF" -c /var/cache/xbps \
-	base-system pulso-desktop-xfce mousepad python3 xdotool </dev/null
-echo "::endgroup::"
-echo "$(xbps-query -r "$M" -l | wc -l) paquetes en $(($(date +%s) - inicio)) s"
-if xbps-query -r "$M" -l | grep -v '^ii'; then
-	echo "Hay paquetes sin configurar" >&2
-	exit 1
-fi
+raiz_preparar "$M" "$1"
+raiz_instalar "$M" base-system pulso-desktop-xfce mousepad python3 xdotool
 
 echo "::group::Lo de Void con lo que se cruza Pulso, por si cambia"
 for f in "$M"/etc/sv/{lightdm,NetworkManager}/run "$M"/etc/{lightdm/Xsession,profile,profile.d/*.sh,runit/2}; do
@@ -84,7 +62,7 @@ echo "initramfs hecho en $(($(date +%s) - inicio)) s"
 
 # Lo de la prueba: el agente, algo viejo en /tmp y una tarea atrasada, con
 # una espera corta en lugar de los 10 minutos.
-install -Dm755 -t "$M/usr/libexec/pulso-prueba" "$AQUI/agente.sh" "$AQUI/en-sesion.py" "$AQUI/ajustes.py"
+install -Dm755 -t "$M/usr/libexec/pulso-prueba" "$AQUI"/{agente.sh,ajustes.py} "$AQUI"/../{comun.sh,en-sesion.py}
 install -m644 "$AQUI/etapa1.sh" "$M/etc/runit/core-services/00-prueba.sh"
 mkdir -p "$M/etc/sv/pulso-prueba" "$M/tmp/de-antes" "$M/var/lib/pulso/tareas"
 printf '#!/bin/sh\nexec /usr/libexec/pulso-prueba/agente.sh\n' > "$M/etc/sv/pulso-prueba/run"

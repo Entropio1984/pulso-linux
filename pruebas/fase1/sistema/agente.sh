@@ -1,69 +1,24 @@
 #!/bin/sh
 # Lo que miran F1-4, F1-5 y un adelanto de F1-8 desde adentro del sistema.
-# Corre como servicio de runit en el disco que arma imagen.sh y habla con
-# f1-4-qemu.py por el segundo puerto serie, un renglón por vez:
-#
-#   PASA, NO-PASA o DATO texto    un resultado
-#   CAPTURA nombre                que QEMU saque una foto de la pantalla
-#   ESCRIBIR texto                que escriba eso y toque Enter
-#   TECLAS a-b                    que toque esas teclas juntas
-#   FIN                           no hay más; el equipo se apaga
+# Corre como servicio de runit en el disco que arma imagen.sh. Cómo habla con
+# f1-4-qemu.py está en ../comun.sh.
 #
 # pulso.prueba=CASO, en la línea del kernel, dice qué mirar:
 #
 #   normal            todo
 #   seguro            el modo gráfico seguro, pedido en el menú
 #   sin-controlador   ningún controlador maneja la gráfica
+#   grafica-lenta     aparece 5 segundos después de que arrancan los servicios
 #   sin-escritorio    Xorg no arranca nunca
 #   clave             otro disco cifrado, que pide su clave en la etapa 1
 #   emergencia        un disco que no se puede revisar
-S=/dev/ttyS1
+export S=/dev/ttyS1 PERSONA=julia
 A=/usr/libexec/pulso-prueba
 AJUSTES=/etc/xdg/pulso/xfce4/xfconf/xfce-perchannel-xml
 CASO=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^pulso.prueba=//p')
-export SVDIR=/var/service
-
-decir() { echo "$*" > "$S"; }
-pasa() { decir "PASA $*"; }
-falla() { decir "NO-PASA $*"; }
-dato() { decir "DATO $*"; }
-seguido() { tr '\n' ' ' | tr -s ' '; }
-encendido() { cut -d. -f1 /proc/uptime; }
-registro() { grep -rhs -E "$1" /var/log/socklog/ | tail -n 1; }
-
-# si TEXTO ORDEN...: pasa si la orden termina bien; si no, cuenta qué dijo.
-si() {
-	texto=$1
-	shift
-	if salida=$("$@" 2>&1); then
-		pasa "$texto"
-	else
-		falla "$texto: $(echo "$salida" | tail -n 12 | seguido)"
-	fi
-}
-# es TEXTO VALOR ESPERADO
-es() {
-	if [ "$2" = "$3" ]; then
-		pasa "$1: $2"
-	else
-		falla "$1: es \"$2\" y se esperaba \"$3\""
-	fi
-}
-# esperar SEGUNDOS ORDEN...
-esperar() {
-	n=$1
-	shift
-	until "$@" > /dev/null 2>&1; do
-		n=$((n - 1))
-		[ "$n" -gt 0 ] || return 1
-		sleep 1
-	done
-}
-capturar() {
-	decir "CAPTURA $1"
-	sleep 2
-}
-julia() { "$A/en-sesion.py" julia "$@"; }
+# shellcheck source=../comun.sh
+. "$A/comun.sh"
+julia() { en_sesion "$@"; }
 
 pantalla_de_inicio() {
 	if ! esperar 120 pgrep -f lightdm-gtk-greeter; then
@@ -87,19 +42,23 @@ entrar() {
 	[ "$intento" = 1 ] || dato "la clave se escribió $intento veces"
 	sleep 8
 }
-puede_suspender() {
-	dbus-send --system --print-reply --dest=org.freedesktop.login1 /org/freedesktop/login1 \
-		org.freedesktop.login1.Manager.CanSuspend 2>&1 | sed -n 's/.*string "\(.*\)"/\1/p'
-}
 
 # --- la consola 1 -----------------------------------------------------------------
-# Lo que está escrito en ella, un renglón por renglón. El kernel guarda de
-# cada letra su lugar en la tipografía de la consola, que sigue a CP437.
-consola() {
-	LC_ALL=C fold -b -w "$(stty size < /dev/tty1 | cut -d ' ' -f 2)" /dev/vcs1 |
-		iconv -f CP437 -t UTF-8 | sed 's/ *$//'
+# Lo que está escrito en ella (o en la copia ARCHIVO), un renglón por
+# renglón. En vcsu1 cada letra va en Unicode, sin importar en qué lugar la
+# tenga la tipografía de la consola.
+consola() { # [ARCHIVO]
+	python3 -c 'import sys
+ancho = int(sys.argv[1])
+letras = open(sys.argv[2], "rb").read().decode("utf-32-le", "replace")
+for i in range(0, len(letras), ancho):
+    print(letras[i:i + ancho].rstrip())' "$(stty size < /dev/tty1 | cut -d ' ' -f 2)" "${1:-/dev/vcsu1}"
 }
-en_consola() { consola | grep -q "$1"; }
+en_consola() { consola ${2:+"$2"} | grep -q "$1"; }
+avisa_que_arranca() {
+	en_consola '^Pulso Linux está arrancando' /run/consola-de-antes ||
+		{ consola /run/consola-de-antes | grep .; return 1; }
+}
 # Es la que se ve, y no la tapa una imagen (KDGETMODE da 0 si es de texto).
 a_la_vista() {
 	[ "$(fgconsole)" = 1 ] || { echo "se ve la consola $(fgconsole)"; return 1; }
@@ -139,31 +98,6 @@ etapa1() {
 }
 
 # --- el sistema -----------------------------------------------------------------
-# Todos corriendo desde que arrancó el equipo. Uno que se cae y vuelve a
-# arrancar también dice "run", pero hace menos tiempo.
-servicios() {
-	bien=0
-	desde=$(ps -o etimes= -p "$(pgrep -o -x runsvdir)")
-	while read -r s; do
-		estado=$(sv status "$s" 2>&1)
-		corre=$(echo "$estado" | sed -n 's/^run: [^(]*(pid [0-9]*) \([0-9]*\)s.*/\1/p')
-		# Los de tareas terminan y vuelven a empezar cada vez que les toca.
-		case $s in pulso-trim|pulso-cleanup) corre=${corre:+$desde} ;; esac
-		if [ $((desde - ${corre:--999})) -gt 20 ]; then
-			echo "$estado (el equipo arrancó hace $desde s)"
-			bien=1
-		fi
-	done < /tmp/servicios
-	return "$bien"
-}
-# D-Bus los arranca cuando alguien los pide. Con un servicio de runit además,
-# uno de los dos se quedaba reintentando para siempre (fase 0).
-una_copia() {
-	for p in elogind polkitd; do
-		[ ! -e "/var/service/$p" ] || { echo "$p también es un servicio de runit"; return 1; }
-		[ "$(pgrep -c -x "$p(-daemon)?")" = 1 ] || { echo "$p: $(pgrep -a "$p")"; return 1; }
-	done
-}
 memoria() {
 	ram=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
 	es "algoritmo de la zram" "$(sed -n 's/.*\[\(.*\)\].*/\1/p' /sys/block/zram0/comp_algorithm)" zstd
@@ -214,17 +148,6 @@ sistema() {
 }
 
 # --- XFCE -----------------------------------------------------------------------
-abiertos() {
-	for p in xfce-polkit nm-applet xcape xfce4-power-manager xfsettingsd; do
-		esperar 20 pgrep -f -u julia "$p" || { echo "falta $p"; return 1; }
-	done
-}
-sonido() {
-	# shellcheck disable=SC2016 # lo resuelve la sesión
-	esperar 30 julia sh -c 'test -S "$XDG_RUNTIME_DIR/pulse/native"' || { echo "falta el servidor de PulseAudio"; return 1; }
-	julia wpctl status > /tmp/wpctl 2>&1
-	sed -n '/Sinks:/,/Sources:/p' /tmp/wpctl | grep -q '\[vol' || { cat /tmp/wpctl; return 1; }
-}
 tecla_windows() {
 	decir "TECLAS meta_l"
 	sleep 3
@@ -298,26 +221,16 @@ while True:
 	servicios
 }
 
-# --- modo gráfico seguro ----------------------------------------------------------
-sin_controladores() {
-	[ ! -e /dev/dri ] || { ls -l /dev/dri; return 1; }
-	! grep -E '^(bochs|nouveau|i915|amdgpu|radeon|simpledrm) ' /proc/modules
-}
-modo_seguro() { # MOTIVO
+# --- una gráfica que tarda -----------------------------------------------------------
+grafica_lenta() {
 	# shellcheck disable=SC1091 # se escribe en cada arranque
-	es "modo de video" "$(. /run/pulso/video; echo "$MODO por $MOTIVO")" "seguro por $1"
-	si "ningún controlador de video" sin_controladores
-	es "quién dibuja" "$(sed -n 's/.*(II) \(VESA\|FBDEV\)(0): .*/\1/p' /var/log/Xorg.0.log | sort -u | seguido)" \
-		"$([ -d /sys/firmware/efi ] && echo "FBDEV " || echo "VESA ")"
-	case $(puede_suspender) in
-		na|no) pasa "suspender está apagado: la pantalla no volvería" ;;
-		*) falla "se ofrece suspender en modo seguro ($(puede_suspender))" ;;
-	esac
-}
-pantalla_grande() {
-	eval "$(julia xdotool getdisplaygeometry --shell)"
-	echo "${WIDTH}x$HEIGHT"
-	[ "$WIDTH" -ge 1024 ] && [ "$HEIGHT" -ge 768 ]
+	es "modo de video" "$(. /run/pulso/video; echo "$MODO")" normal
+	es "quién dibuja" "$(sed -n 's/.*(II) \(modeset\|VESA\|FBDEV\)(0): .*/\1/p' /var/log/Xorg.0.log | sort -u | seguido)" "modeset "
+	echo lightdm > /tmp/servicios
+	si "la pantalla de inicio esperó a la gráfica sin caerse" servicios
+	si "y abrió Xorg una sola vez" test ! -e /var/log/Xorg.0.log.old
+	dato "la gráfica apareció a los $(dmesg | sed -n 's/^\[ *\([0-9]*\).*Initialized bochs.*/\1/p') s de arrancar el kernel, y Xorg abrió a los $(
+		awk '{ printf "%d", $22 / 100 }' "/proc/$(pgrep -o -x Xorg)/stat") s"
 }
 
 # --- sin escritorio ---------------------------------------------------------------
@@ -356,12 +269,15 @@ elif pantalla_de_inicio; then
 	case $CASO in
 		normal) sistema ;;
 		seguro) modo_seguro pedido ;;
-		sin-controlador) modo_seguro sin-respuesta ;;
+		sin-controlador)
+			si "sin dónde dibujar la animación, un aviso dice que está arrancando" avisa_que_arranca
+			modo_seguro sin-respuesta ;;
+		grafica-lenta) grafica_lenta; seguir= ;;
 		*) seguir= ;; # alcanza con que el arranque llegue hasta aquí
 	esac
 	if [ -n "$seguir" ] && entrar; then
 		pasa "entró a XFCE con la clave"
-		dato "con el escritorio abierto se usan $(free -m | awk '/^Mem:/ { print $3 " MiB de " $2 }')"
+		dato "con el escritorio abierto se usan $(LC_ALL=C free -m | awk '/^Mem:/ { print $3 " MiB de " $2 }')"
 		capturar escritorio
 		si "la pantalla tiene al menos 1024x768" pantalla_grande
 		dato "pantalla: $(pantalla_grande)"

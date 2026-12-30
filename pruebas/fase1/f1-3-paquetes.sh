@@ -25,7 +25,7 @@ xbps-rindex -a "$REPO"/*.xbps > /dev/null
 # Antes que los de Void y que el 00-pulso.conf que trae pulso-base, que
 # apunta a lo publicado.
 echo "repository=$REPO" > /etc/xbps.d/0-prueba.conf
-PROPIOS="pulso-plymouth pulso-base pulso-icon-theme pulso-artwork pulso-desktop-xfce pulso-calamares"
+PROPIOS="pulso-grub pulso-plymouth pulso-base pulso-icon-theme pulso-artwork pulso-desktop-xfce pulso-calamares pulso-live"
 
 instalar() {
 	xbps-install -y "$@" > "$T/instalar" 2>&1 </dev/null || {

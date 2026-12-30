@@ -14,25 +14,14 @@ Deja en DIR: serie.log (el arranque), agente.log, las capturas y
 resultado.txt. Necesita python3-pil y python3-numpy.
 """
 import argparse
-import importlib.util
 import os
-import re
 import shutil
 import subprocess
 import sys
-import threading
 import time
 
-from PIL import Image
-import numpy as np
-
+import maquina
 import pantalla
-
-AQUI = os.path.dirname(os.path.abspath(__file__))
-_spec = importlib.util.spec_from_file_location(
-    "f0_1", os.path.join(AQUI, "..", "fase0", "f0-1-qemu.py"))
-f0_1 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(f0_1)
 
 CASOS = {
     "normal": {"firmware": "bios", "kernel": "pulso.prueba=normal", "animacion": True},
@@ -44,6 +33,7 @@ CASOS = {
     # Con fallas. Las de los discos y la de Xorg las prepara sistema/etapa1.sh.
     "sin-controlador": {"firmware": "bios",
                         "kernel": "pulso.prueba=sin-controlador modprobe.blacklist=bochs"},
+    "grafica-lenta": {"firmware": "bios", "kernel": "pulso.prueba=grafica-lenta modprobe.blacklist=bochs"},
     "sin-escritorio": {"firmware": "bios", "kernel": "pulso.prueba=sin-escritorio"},
     "clave": {"firmware": "bios", "kernel": "pulso.prueba=clave", "disco": "cifrado.img"},
     "emergencia": {"firmware": "bios", "kernel": "pulso.prueba=emergencia"},
@@ -58,43 +48,8 @@ KERNEL = ("root=LABEL=pulso-raiz ro loglevel=4 quiet splash console=ttyS0,115200
 # multiplican por LENTO.
 SILENCIO = 240     # sin noticias de adentro
 DIBUJAR = 30       # la pantalla de inicio, desde que arranca su programa
-NEGRO = 1.0        # entre la animación y ella: lo que tarda Xorg en cambiar de modo
+VACIA = 4.0        # la pantalla sin el logo: lo que tarda en abrirse Xorg
 LENTO = 6
-
-
-def limpio(texto):
-    """Sin los códigos de pantalla: el firmware UEFI escribe en los dos puertos."""
-    return re.sub(r"\x1b\[[0-9;=?]*[A-Za-z]", "", texto)
-
-
-class Mirar(threading.Thread):
-    """Saca una captura tras otra, por su propia conexión con QEMU."""
-
-    def __init__(self, tmp):
-        super().__init__(daemon=True)
-        self.qmp = f0_1.Qmp(f"{tmp}/mirar.sock")
-        self.archivo = f"{tmp}/cuadro.ppm"
-        self.cuadros = pantalla.Cuadros()
-        self.inicio = threading.Event()
-        self.alcanza = threading.Event()
-
-    def run(self):
-        while not self.alcanza.wait(pantalla.INTERVALO):
-            try:
-                if "return" in self.qmp.orden("screendump", filename=self.archivo):
-                    with Image.open(self.archivo) as im:
-                        clase = self.cuadros.agregar(np.asarray(im.convert("RGB")))
-                    if clase == "otro" and self.cuadros.animacion():
-                        self.inicio.set()
-            except (OSError, ValueError):
-                return  # QEMU se cerró
-
-    def terminar(self, espera=0):
-        """Deja de mirar. ESPERA: los segundos que le da a la pantalla de
-        inicio para dibujarse; el agente solo sabe que su programa corre."""
-        self.inicio.wait(espera)
-        self.alcanza.set()
-        self.join()
 
 
 def orden_qemu(a, caso, tmp, kvm):
@@ -102,7 +57,7 @@ def orden_qemu(a, caso, tmp, kvm):
     with open(mecanico, "wb") as f:
         f.truncate(64 * 1024 * 1024)
     cmd = ["qemu-system-x86_64", "-machine", "q35", "-m", "2048", "-smp", "2",
-           "-accel", "kvm" if kvm else "tcg", "-cpu", "host" if kvm else "max",
+           *maquina.procesador(kvm),
            "-kernel", os.path.join(a.sistema, "vmlinuz"),
            "-initrd", os.path.join(a.sistema, "initramfs.img"),
            "-append", f"{KERNEL} {caso['kernel']}",
@@ -123,14 +78,7 @@ def orden_qemu(a, caso, tmp, kvm):
         cmd += ["-drive", f"if=none,id=otro,format=raw,snapshot=on,file={a.sistema}/{caso['disco']}",
                 "-device", "ide-hd,drive=otro,bus=ide.2"]
     if caso["firmware"] == "uefi":
-        codigo = f0_1.primero_que_exista(f0_1.OVMF_CODIGO)
-        variables = f0_1.primero_que_exista(f0_1.OVMF_VARIABLES)
-        if not codigo or not variables:
-            sys.exit("falta OVMF para arrancar en UEFI")
-        copia = os.path.join(tmp, "OVMF_VARS.fd")
-        shutil.copy(variables, copia)
-        cmd += ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={codigo}",
-                "-drive", f"if=pflash,format=raw,unit=1,file={copia}"]
+        cmd += maquina.uefi(tmp)
     return cmd
 
 
@@ -143,35 +91,17 @@ def main():
     a.salida = os.path.abspath(a.salida)
     tmp = os.path.join(a.salida, "tmp")
     os.makedirs(tmp, exist_ok=True)
-    resultado = open(os.path.join(a.salida, "resultado.txt"), "w", encoding="utf-8")
-    fallas = 0
-
-    def anotar(estado, texto):
-        nonlocal fallas
-        linea = f"{estado}: [{a.caso}] {texto}"
-        print(linea, flush=True)
-        resultado.write(linea + "\n")
-        resultado.flush()
-        if estado == "NO PASA":
-            fallas += 1
-            print(f"::error title=F1-4 {a.caso}::{texto}", flush=True)
+    resultado = maquina.Resultado("F1-4", a.caso, a.salida)
+    anotar = resultado.anotar
 
     def captura(nombre):
         qmp.captura(os.path.join(a.salida, nombre + ".png"))
 
-    def teclas(juntas):
-        qmp.orden("send-key", keys=[{"type": "qcode", "data": t} for t in juntas])
-
-    def escribir(texto):
-        for letra in texto:
-            teclas([letra])
-        teclas(["ret"])
-
     def arranque():
         with open(os.path.join(a.salida, "serie.log"), encoding="utf-8", errors="replace") as f:
-            return limpio(f.read())
+            return maquina.limpio(f.read())
 
-    kvm = os.access("/dev/kvm", os.R_OK | os.W_OK)
+    kvm = maquina.hay_kvm()
     cmd = orden_qemu(a, CASOS[a.caso], tmp, kvm)
     print("QEMU:", " ".join(cmd), flush=True)
     print("KVM:", "sí" if kvm else "no (mucho más lento)", flush=True)
@@ -181,54 +111,18 @@ def main():
     paciencia = SILENCIO * lento
 
     def con_agente():
-        while True:
-            renglon = agente.esperar(r"\n", paciencia)
-            if renglon is None:
-                captura("atascado")
-                anotar("NO PASA", f"{paciencia} s sin noticias del sistema")
-                return
-            renglon = limpio(renglon).strip()
-            pedido, _, texto = renglon.partition(" ")
-            if pedido == "FIN":
-                break
-            if pedido in ("PASA", "NO-PASA", "DATO"):
-                anotar(pedido.replace("-", " "), texto)
-            elif pedido == "CAPTURA":
-                if mirar.is_alive():
-                    animacion = CASOS[a.caso].get("animacion")
-                    mirar.terminar(DIBUJAR * lento if animacion else 0)
-                    if animacion:
-                        de_la_animacion_al_inicio(mirar.cuadros)
-                captura(texto)
-            elif pedido == "ESCRIBIR":
-                escribir(texto)
-            elif pedido == "TECLAS":
-                teclas(texto.split("-"))
-            elif pedido:
-                print(renglon, flush=True)
-        try:
-            qemu.wait(60)
-        except subprocess.TimeoutExpired:
-            anotar("NO PASA", "el equipo no se apagó en 60 s")
+        if maquina.escuchar(agente, qmp, resultado, paciencia, {"CAPTURA": al_capturar}):
+            maquina.apagarse(qemu, resultado)
 
-    def de_la_animacion_al_inicio(c):
-        anotar("DATO", f"lo que se vio, en segundos: {c.tramos()}")
-        cierre = c.cierre("otro") if c.animacion() else None
-        c.hoja(os.path.join(a.salida, "transicion.png"), cierre[0] if cierre else len(c.lista))
-        if not cierre:
-            anotar("NO PASA", "no se vio la animación, o después de ella la pantalla de inicio")
-            return
-        malos, todos = c.a_medias()
-        if malos:
-            anotar("NO PASA", f"el fondo de la animación quedó a medias en {malos} de {todos} cuadros")
-        else:
-            anotar("PASA", f"la animación se ve, con el fondo entero en los {todos} cuadros")
-        negro, texto = (cierre[1].get(k, 0) for k in ("negro", "texto"))
-        detalle = ", ".join(f"{k} {v:.1f} s" for k, v in cierre[1].items()) or "nada"
-        if texto or negro > NEGRO * lento:
-            anotar("NO PASA", f"entre la animación y la pantalla de inicio se ve: {detalle}")
-        else:
-            anotar("PASA", f"de la animación a la pantalla de inicio sin consola ni negro (en el medio: {detalle})")
+    def al_capturar(nombre):
+        """La primera captura es con la pantalla de inicio ya a la vista."""
+        if mirar.is_alive():
+            if CASOS[a.caso].get("animacion"):
+                mirar.esperar(DIBUJAR * lento, "otro", pantalla.ANIMACION)
+                mirar.terminar()
+                resultado.animacion(mirar.cuadros, lento, VACIA)
+            mirar.terminar()
+        captura(nombre)
 
     def sin_agente(dice):
         limite = time.time() + paciencia
@@ -242,9 +136,9 @@ def main():
         captura("pantalla")
 
     try:
-        agente = f0_1.Serie(f"{tmp}/agente.sock", os.path.join(a.salida, "agente.log"))
-        qmp = f0_1.Qmp(f"{tmp}/qmp.sock")
-        mirar = Mirar(tmp)
+        agente = maquina.Serie(f"{tmp}/agente.sock", os.path.join(a.salida, "agente.log"))
+        qmp = maquina.Qmp(f"{tmp}/qmp.sock")
+        mirar = maquina.Mirar(f"{tmp}/mirar.sock", f"{tmp}/cuadro.ppm")
         mirar.start()
         if "dice" in CASOS[a.caso]:
             sin_agente(CASOS[a.caso]["dice"])
@@ -257,10 +151,10 @@ def main():
             qemu.kill()
             qemu.wait()
         shutil.rmtree(tmp, ignore_errors=True)
-    if fallas:
+    if resultado.fallas:
         # Lo que dijo el arranque, para entender qué pasó sin bajar nada.
         print("--- fin del arranque\n" + "\n".join(arranque().splitlines()[-60:]), flush=True)
-    return 1 if fallas else 0
+    return 1 if resultado.fallas else 0
 
 
 if __name__ == "__main__":

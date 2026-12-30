@@ -1,8 +1,8 @@
 """Qué se ve en la pantalla mientras arranca un equipo con pulso-plymouth.
 
-Lo usan F1-9 (../fase0/instalacion/qemu-instalado.py) y F1-4
-(f1-4-qemu.py). Sacan una captura tras otra desde afuera; aquí se decide
-qué es cada una, se miden los tramos y se arma la hoja para mirarlos.
+Lo usan F1-9 (../fase0/instalacion/qemu-instalado.py), F1-4 (f1-4-qemu.py)
+y F1-7 (f1-7-qemu.py). Sacan una captura tras otra desde afuera; aquí se
+decide qué es cada una, se miden los tramos y se arma la hoja para mirarlos.
 """
 import time
 
@@ -16,13 +16,15 @@ ANIMACION = ("plymouth", "luks")
 def clasificar(a):
     """(clase, entera) de una captura (alto, ancho, RGB):
 
-    plymouth   la animación
+    menu       el menú de arranque (GRUB con el tema de Pulso)
+    plymouth   la animación, o su logo quieto mientras se abre el escritorio
     luks       la animación con el campo de la clave
     azul       solo el color del fondo: lo que deja pulso-plymouth al
                cerrarse, hasta que se dibuja la pantalla de inicio
     lightdm    la pantalla de inicio de F1-9, que lleva el fondo #2563EB
     texto      una consola
-    negro, otro
+    negro
+    otro       lo demás: un escritorio, por ejemplo
 
     ENTERA dice si la animación pintó su fondo en toda la pantalla. Con el
     kernel 6.12, el tema de la fase 0 lo pintaba solo detrás de los dibujos
@@ -32,6 +34,8 @@ def clasificar(a):
     r, g, b = s[..., 0], s[..., 1], s[..., 2]
     if ((abs(r - 37) <= 30) & (abs(g - 99) <= 35) & (abs(b - 235) <= 35)).mean() > 0.30:
         return "lightdm", True
+    if menu_visible(a):
+        return "menu", True
     fondo = (abs(r - 7) <= 10) & (abs(g - 11) <= 10) & (abs(b - 26) <= 12)
     negro = (r < 12) & (g < 12) & (b < 12)
     entera = bool(fondo.mean() > 0.80)
@@ -39,7 +43,7 @@ def clasificar(a):
         return ("luks" if campo_visible(a) else "plymouth"), entera
     if entera:
         return "azul", True
-    if negro.mean() > 0.80:
+    if negro.mean() > 0.80 and fondo[-5:].mean() < 0.60:   # sin la barra de XFCE
         # Basta una línea de texto (un "login:", unos 100 puntos encendidos a
         # lo ancho) para que sea la consola. El cursor del ratón de X, más
         # chico, no cuenta.
@@ -50,6 +54,13 @@ def clasificar(a):
                 return "texto", True
         return "negro", True
     return "otro", True
+
+
+def menu_visible(a):
+    """La entrada elegida: una barra #2563EB, de la mitad del ancho."""
+    r, g, b = (a[..., i].astype(np.int16) for i in range(3))
+    barra = (abs(r - 37) <= 12) & (abs(g - 99) <= 12) & (abs(b - 235) <= 12)
+    return int((barra.mean(axis=1) > 0.40).sum()) >= 10
 
 
 def linea_visible(a):
@@ -98,10 +109,14 @@ class Cuadros:
     def __init__(self):
         self.t0 = time.time()
         self.lista = []          # (segundos, clase, entera, miniatura)
+        self.textos = []         # las consolas que se vieron, para leerlas
 
     def agregar(self, a):
         clase, entera = clasificar(a)
-        self.lista.append((time.time() - self.t0, clase, entera, Image.fromarray(a).resize((256, 192))))
+        imagen = Image.fromarray(a)
+        self.lista.append((time.time() - self.t0, clase, entera, imagen.resize((256, 192))))
+        if clase == "texto":
+            self.textos.append(imagen.convert("L"))
         return clase
 
     def clases(self):
@@ -122,15 +137,17 @@ class Cuadros:
 
     def cierre(self, inicio):
         """(cuadro, {clase: segundos}): el primero con la pantalla de inicio,
-        que es de la clase INICIO, y lo que se vio entre la animación y él.
-        None si no llegó."""
-        ultimo = self.animacion()[1]
+        que es de la clase INICIO, y lo que se vio, además del logo, desde
+        que empezó la animación hasta él. El logo se ve dos veces: en la
+        animación y, quieto, mientras se abre el escritorio de Pulso. None
+        si no llegó."""
+        primero, ultimo = self.animacion()
         duran = {}
-        for i in range(ultimo + 1, len(self.lista)):
+        for i in range(primero, len(self.lista)):
             clase = self.lista[i][1]
-            if clase == inicio:
+            if i > ultimo and clase == inicio:
                 return i, duran
-            if i + 1 < len(self.lista):
+            if clase not in ANIMACION and i + 1 < len(self.lista):
                 duran[clase] = duran.get(clase, 0) + self.lista[i + 1][0] - self.lista[i][0]
         return None
 

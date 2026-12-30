@@ -19,4 +19,10 @@ esac
 mount -o remount,ro /
 case $_caso in
 	clave|emergencia) /usr/libexec/pulso-prueba/agente.sh etapa1 > /dev/null 2>&1 & ;;
+	# Lo que se veía en el initramfs, para que lo lea el agente.
+	sin-controlador) cat /dev/vcsu1 > /run/consola-de-antes ;;
+	grafica-lenta)
+		# modprobe.blacklist la frena en el initramfs y en udev. Aparece cinco
+		# segundos después de que arrancan los servicios.
+		(until pgrep -x runsvdir; do sleep 0.2; done; sleep 5; modprobe bochs) > /dev/null 2>&1 & ;;
 esac
