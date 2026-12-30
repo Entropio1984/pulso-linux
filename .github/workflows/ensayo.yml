@@ -1,0 +1,59 @@
+# Temporal: se quita antes del PR.
+name: Ensayo de la ISO
+on:
+  push:
+    branches: [claude/project-thread-vq8bt9]
+permissions:
+  contents: read
+  actions: read # bajar los artefactos de otra corrida (reusar)
+
+env:
+  BINPKGS: salida/void-packages/hostdir/binpkgs
+  # Lo que ya está publicado: esas versiones no se vuelven a compilar.
+  REPO_URL: https://github.com/${{ github.repository }}/releases/download/repo
+
+jobs:
+  live:
+    name: La ISO arranca (F1-7, F1-8)
+    # Si la ISO no se armó, falla al bajarla.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso-ligera
+          path: salida/iso
+          run-id: 52758673797
+          github-token: ${{ github.token }}
+      - name: Instalar QEMU y activar KVM
+        run: ci/instalar-qemu.sh ovmf-ia32 tesseract-ocr xorriso mtools dosfstools
+      - name: Hacer una memoria USB con Ventoy
+        run: |
+          . ./config.env
+          curl -fsSL --retry 4 -o ventoy.tar.gz \
+            "https://github.com/ventoy/Ventoy/releases/download/v$VENTOY_VERSION/ventoy-$VENTOY_VERSION-linux.tar.gz"
+          echo "$VENTOY_SHA256  ventoy.tar.gz" | sha256sum -c
+          tar -xzf ventoy.tar.gz
+          bash pruebas/fase1/iso/ventoy.sh "ventoy-$VENTOY_VERSION" \
+            salida/iso/pulso-ligera-x86_64.iso salida/ventoy.img
+      - name: Arrancarla como DVD, memoria USB y desde Ventoy
+        run: |
+          estado=0
+          ci/casos.sh f1-7 3 "otras-bios otras-uefi sin-usb portugues" \
+            python3 pruebas/fase1/f1-7-qemu.py --iso salida/iso/pulso-ligera-x86_64.iso || estado=1
+          ci/casos.sh f1-7-ventoy 3 "normal-uefi normal-bios grub2-uefi" \
+            python3 pruebas/fase1/f1-7-qemu.py --iso salida/ventoy.img --ventoy || estado=1
+          exit "$estado"
+      - name: Capturas en el registro
+        if: always()
+        run: ci/capturas.sh f1-7 1280
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-live
+          path: salida/pruebas/
+
