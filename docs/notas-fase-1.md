@@ -1,20 +1,20 @@
 # Notas de implementación para la fase 1 de Pulso Linux
 
-Acompañan a [plan-pulso-linux.md](plan-pulso-linux.md) (revisión 3.10).
+Acompañan a [plan-pulso-linux.md](plan-pulso-linux.md) (revisión 3.11).
 Dicen qué va en cada parte de la fase 1, qué se comprobó antes de
 escribir código, qué falta comprobar y con qué prueba se da por buena.
 
 - **Fecha:** 29-12-2026. Revisadas por Julián el mismo día: sus
   recomendaciones y qué se hizo con cada una están en la sección 11.
-  Las secciones 3 y 4 están al día con lo que se aprendió al escribir la
-  parte 2 y la pantalla de arranque de la parte 3 (30-12-2026).
+  Las secciones 3 y 4 están al día con lo que se aprendió al escribir las
+  partes 2 y 3 (30-12-2026).
 - **Origen:** la lista de la fase 1 del plan (sección 3) y lo que la
   fase 0 dejó pendiente.
 - **Verificado contra:** el código de xbps 0.60.7 (`b834536`),
   `void-mklive` (`92e580a`), `void-packages` (`b0e79af`), `void-runit`
-  (`8a77597`), el módulo `partition` de Calamares (3.3.15) y Lázaro
-  (`1bfea55`). xbps además se compiló y se corrió con repositorios de
-  prueba y un servidor que redirige como GitHub.
+  (`8a77597`), el módulo `partition` de Calamares (3.3.15), `kpmcore`
+  (26.08.3) y Lázaro (`1bfea55`). xbps además se compiló y se corrió con
+  repositorios de prueba y un servidor que redirige como GitHub.
 - **Marcas:** ✅ probado (con xbps, o en la fase 0) · 📖 leído en el
   código, falta probarlo · 🔎 no se sabe todavía: es lo primero que hace
   esa parte · ✏️ cambia lo que decía el plan (resumen en la sección 10).
@@ -293,15 +293,39 @@ que entra. Con tres excepciones:
   de `pulso-live`, nunca en la lista de paquetes de la ISO. Los programas
   de la persona, al revés: en la lista, marcados como pedidos a mano. La
   CI compara lo que se quita con esa lista.
-- ✅ **Recortes de la fase 0:** initrd sin red ni nouveau (de 235 a 95
-  MiB; se vuelve a medir con Plymouth), firmware de servidores fuera
-  desde el primer paquete y sin LibreOffice.
-- **Límite de tamaño:** la CI falla si pasa de 2 GiB. También mide la ISO
-  con LXQt adentro, que entra en la fase 4, para no llevarse la sorpresa
-  después.
-- **Un solo menú** para BIOS y UEFI (✅ viene de `iso/gt740`), con lista
-  fija de resoluciones: Pulso, modo gráfico seguro, copiar a la memoria e
-  instalador de texto.
+- ✏️ ✅ **La ISO la arma `iso/construir.sh`**, no `void-mklive`. Casi
+  todo lo que hacía ya lo trae `pulso-live`, y lo demás había que
+  cambiarlo: ponía el usuario en la imagen que después se instala, y
+  guardaba el sistema en una imagen ext3 dentro de la SquashFS, así que
+  cada archivo pasaba por dos sistemas de archivos. La ISO de la fase 0
+  queda solo para la prueba de instalación, hasta la parte 4.
+- ✏️ ✅ **Lo que se copia al disco está limpio.** El usuario de la live,
+  sus permisos, el idioma, el teclado y la hora se escriben en la memoria
+  en cada arranque. En la imagen original no hay nada de eso.
+- **Recortes de la fase 0:** initrd sin red ni los controladores de video
+  más pesados (nouveau, amdgpu y xe, que cargan apenas arranca el
+  sistema), firmware de servidores fuera desde el primer paquete y sin
+  LibreOffice.
+- ✅ **Límite de tamaño:** la CI falla si pasa de 2 GiB. La primera ISO
+  armada con Void de verdad pesa **1.429 MiB** (la de la fase 0, 2.398):
+  quedan 619 libres. LXQt, que entra en la fase 4, agregaría unos 54.
+- ✏️ ✅ **Visor de PDF: Evince.** De los tres que se midieron es el más
+  liviano: agrega 9 MiB a la ISO, contra 17 de `qpdfview` y 39 de
+  `xreader`. No trae WebKit.
+- ✏️ ✅ **Un solo menú, con GRUB en BIOS y en UEFI** (`iso/menu.sh`), en
+  los tres idiomas y con la marca. `void-mklive` pone isolinux en BIOS:
+  serían dos menús que mantener, y el equipo instalado usa GRUB. Trae
+  Pulso, el modo gráfico seguro, la copia a la memoria y, en "Otras
+  opciones", dos que ahorran horas: **comprobar la memoria USB** (si
+  quedó mal grabada, la instalación falla a mitad de camino) y **probar la
+  RAM** con Memtest86+. El instalador de texto se suma en la parte 6.
+- ✅ **Arranca como DVD, como memoria USB y desde Ventoy**, en BIOS y en
+  UEFI de 64 y de 32 bits (hay equipos de 64 bits con UEFI de 32).
+- ✏️ ✅ **Copiar a la memoria** muestra cuánto falta en la animación, avisa
+  en el escritorio cuándo se puede sacar la memoria USB y la suelta de
+  verdad. Si la RAM no alcanza (tiene que sobrar 1 GiB) lo dice y sigue
+  desde la memoria USB, en lugar de detenerse en una consola.
+- ✏️ ✅ **Si la memoria USB no aparece**, al minuto se explica qué hacer.
 - ✏️ ✅ **Plymouth definitivo**, en su propio paquete, `pulso-plymouth`:
   el diseño ya aprobado, con menos memoria y con el fondo entero también
   en 6.12. No hizo falta un Plymouth más nuevo (más abajo).
@@ -332,9 +356,15 @@ que entra. Con tres excepciones:
 - ✏️ **En modo seguro el equipo no se suspende**, tampoco al cerrar la
   tapa. Al despertar, sin controlador, la pantalla se quedaría en negro.
 - **La animación** se ve también en este modo si el equipo arranca con
-  UEFI. En BIOS no, porque GRUB le deja al kernel la pantalla en modo de
-  texto. 🔎 Con `gfxpayload=keep` en esa entrada del menú el kernel
-  tendría dónde dibujarla: se prueba con el menú de la ISO.
+  UEFI. ✏️ En BIOS no: GRUB le deja al kernel la pantalla en modo de texto,
+  a propósito. Así Xorg elige la mejor resolución que ofrece la tarjeta; si
+  no, quedaría en la del menú.
+- ✏️ ✅ **Sin animación, la pantalla no queda en negro.** En una BIOS sin
+  controlador de video (la GT 740, por ejemplo) se cierra Plymouth, y la
+  consola avisa que Pulso está arrancando, en el idioma del sistema, con
+  los mensajes del arranque debajo. Si el disco está cifrado, dice dónde
+  escribir la clave: el pedido de `cryptsetup` está en inglés, y mientras
+  se escribe no se ve nada.
 - ✏️ ✅ **Y se ve desde el principio.** Si no hay controlador, Plymouth
   espera 8 segundos por si aparece uno. En la CI el equipo ya estaba en la
   pantalla de inicio para entonces, sin haber mostrado nada; con disco
@@ -360,8 +390,14 @@ que entra. Con tres excepciones:
   la consola de texto no se ve nunca más. Ahora, al final de la etapa 1,
   se pasa a la consola 7, donde LightDM abre Xorg, se la pinta del color
   de la marca y ahí se cierra Plymouth. Xorg arranca sin fondo y LightDM
-  pinta el mismo color antes de dibujar la pantalla de inicio. Entre la
-  animación y esa pantalla no se ve la consola.
+  pone el logo quieto, en el mismo lugar y del mismo tamaño que en la
+  animación, hasta que aparece la pantalla de inicio o, si abre solo, el
+  escritorio. En la primera ISO con Void de verdad ese lugar lo ocupaba
+  una pantalla vacía de 3 a 10 segundos, y en un equipo viejo serían más:
+  parecía trabado. Entre la animación y el escritorio no se ve la
+  consola. El logo lo pone `xwallpaper`, que además deja anotado cuál es
+  el fondo: sin eso, cuando el escritorio abre solo (como en la live),
+  xfwm4 lo tapaba de negro varios segundos.
 - **No puede frenar el arranque:** con Plymouth colgado a propósito, el
   equipo siguió a los 7,5 segundos.
 - **Se elige en `/etc/plymouth/plymouthd.conf`.** Si la persona pone otro
@@ -386,11 +422,10 @@ no tiene todos los acentos del portugués.
 
 - 🔎 **La animación en un equipo real.** Todo lo de arriba se midió en
   QEMU. Se ve por primera vez con la 0.1, en el K53SV y en la GT 740.
-- 🔎 **Visor de PDF** sin WebKit: se miden `evince`, `xreader` y
-  `qpdfview` y queda el más liviano. Si ninguno conviene, Firefox abre
-  los PDF, como en la live de Lázaro.
-- 🔎 **Ventoy en la CI**, en modo normal y en modo grub2. Los problemas
-  de la GT 740 salieron de ahí, y Julián arranca siempre con Ventoy.
+- 🔎 **Rufus en "modo ISO"** y otros programas que copian los archivos en
+  lugar de grabar la ISO. El menú y las rutas están pensados para que
+  funcione, pero no se probó: la página de descarga va a recomendar
+  Ventoy, balenaEtcher o el "modo DD" de Rufus.
 
 ---
 
@@ -464,21 +499,21 @@ la zram de la live cuenta como intercambio.
 - Calamares no deja pedirlo. `pulso-live` trae un `cryptsetup` que agrega
   `--pbkdf-memory 524288` (va en KiB) a `luksFormat` y pasa todo lo demás
   sin tocar.
-- **Va en una carpeta propia** (`/usr/libexec/pulso-live/`), que el
-  lanzador de Calamares pone primera en el `PATH`. En el lugar del
-  original chocaría con el paquete de Void (código 17), y `/usr/local`
-  no es lugar para un paquete.
+- ✏️ 📖 **Va en una carpeta propia, y la live lo monta encima del de
+  Void al arrancar**, solo en la memoria. Ponerlo primero en el `PATH`,
+  como se pensaba, no alcanza: `kpmcore` busca los programas únicamente en
+  `/`, `/usr` y `/usr/local`, sin mirar el `PATH`. Desde ahí llama al
+  original, que sigue en la imagen sin tocar de la live. Así no hace falta
+  un parche en `kpmcore`, el paquete de Void queda entero y lo que se copia
+  al disco no lo lleva.
 
 ### Falta comprobar
 
 - 🔎 LUKS2 en un equipo de 2 GiB, al crear el disco (con la live y
   Calamares abiertos) y al abrirlo (en el initramfs, antes de que exista
   la zram). F1-10 mira las dos cosas por separado.
-- 🔎 Que `kpmcore` use el `cryptsetup` de `pulso-live`: su ayudante corre
-  como root por D-Bus y puede buscarlo con otro `PATH`. Si no lo usa, el
-  límite va como parche en `kpmcore`, compilado **dentro** de
-  `pulso-calamares` para no tapar el paquete de Void. El efecto queda
-  acotado a la live, pero hay que revisarlo con cada versión de KDE Gear.
+- 🔎 Que el disco cifrado que crea Calamares tenga de verdad ese límite:
+  F1-10 lo lee del encabezado LUKS2.
 - 🔎 El parche de las particiones en Calamares 3.4.3, que es la que compila
   la CI.
 
@@ -569,9 +604,10 @@ Las de la fase 0 siguen corriendo.
 | F1-4 | 2 | Sistema en marcha, en QEMU | zram, earlyoom, `sysctl`, sonido, registros y hora como dice la tabla; una tarea atrasada corre al encender; sin memoria se cierra el programa que la ocupa y no el escritorio |
 | F1-4, con fallas | 3 | Cinco arranques: sin controlador de video, sin escritorio, con otro disco cifrado, con un disco que no se puede montar y sin el disco del sistema | el primero llega a XFCE solo; en los demás, la pantalla dice qué pasó y qué hacer, y lo que se escribe se ve |
 | F1-5 | 2 | XFCE | una cuenta nueva sale con los ajustes de Pulso; una mejora llega a otra que ya existía y respeta lo que cambió; la tecla Windows abre el menú |
-| F1-6 | 3 | Tamaño | la ISO pesa menos de 2 GiB o la CI falla |
-| F1-7 | 3 | Arranque de la live | llega a XFCE con 2 GiB de RAM en BIOS y UEFI, y también desde Ventoy; en modo normal, LightDM espera aunque la gráfica tarde 5 segundos en aparecer |
-| F1-8 | 3 | Modo gráfico seguro | llega a XFCE a 1024x768 o más, en BIOS y UEFI; una Kepler simulada lo elige sola. F1-4 ya lo prueba sin la ISO |
+| F1-6 | 3 | Tamaño (reemplaza a F0-15) | la ISO pesa menos de 2 GiB, y quitar `pulso-live` no se lleva ningún programa de la persona |
+| F1-7 | 3 | Arranque de la live (reemplaza a F0-1) | la misma ISO que se publica llega a XFCE con 2 GiB de RAM: en BIOS, UEFI y UEFI de 32 bits; como DVD, memoria USB y desde Ventoy en sus dos modos; en los tres idiomas, con su teclado y su hora. Copiada a la memoria sigue andando sin la memoria USB. Sin memoria USB, explica qué hacer |
+| F1-7, gráfica lenta | 3 | En modo normal, la gráfica tarda 5 segundos en aparecer (va en F1-4) | LightDM la espera |
+| F1-8 | 3 | Modo gráfico seguro desde el menú | llega a XFCE a 1024x768 o más, en BIOS y UEFI. Que una Kepler lo elija sola lo mira F1-3 con equipos simulados |
 | F1-9 | 3 | Pantalla de arranque, en un sistema instalado, con BIOS y UEFI, ext4 y LUKS (reemplaza a F0-16) | fondo entero con los dos kernels; un punto por cada tecla de la clave; menos memoria que el tema de la fase 0 (28 MiB); de la animación a la pantalla de inicio no se ve la consola |
 | F1-10 | 4 | Instalación desde la ISO, con la pantalla de particiones real | ext4 y LUKS, en BIOS y UEFI, sin red y con 2 GiB de RAM; el disco cifrado también abre con 2 GiB |
 | F1-11 | 4 | Sistema instalado | sin restos de la live y con todos los programas de la lista; servicios de la lista, ni uno más; arrancan los dos kernels; hereda el modo seguro, ya sin `pulso-live`; en modo normal, LightDM espera a la gráfica como en F1-7 |
@@ -612,6 +648,8 @@ ISO, un arranque en la GT 740 confirma que el modo seguro se elige solo
 | 2.2 | `zramen` y `earlyoom` con sus servicios de Void | Servicios propios de Pulso que usan esos programas | No tocar archivos de otro paquete |
 | #25b | Limpiar los restos de la live uno por uno | Un paquete `pulso-live` que se quita con una orden | Menos que olvidar |
 | 2.3 | `--post-copia` instala `pulso-base` y el escritorio | Ya vienen en la ISO: solo se comprueban | Instalar sin internet |
+| #57 | La ISO se hace con `void-mklive` | La arma `iso/construir.sh` | Ponía cosas de la live en la imagen que se instala, y apagaba LightDM en el modo seguro |
+| #57 | isolinux en BIOS y GRUB en UEFI | GRUB en los dos | Un solo menú, el mismo del equipo instalado |
 | #28 | Modo seguro en la live | También en el sistema instalado, y automático en Kepler y donde el kernel no trae controlador | Evitar el primer arranque en negro |
 | #28 | En UEFI dibuja `simpledrm` | Dibuja Xorg con `fbdev` | El kernel de Void no le entrega la pantalla a `simpledrm` |
 | #28 | Lo elige la persona, o la etapa 1 según la gráfica | También se pone solo a los 20 segundos, si ningún controlador respondió | Hay gráficas con controlador que no funciona |
@@ -651,6 +689,6 @@ seis últimas filas son de la segunda y la tercera vuelta.
 | La elección de la gráfica no puede irse con `pulso-live` | Era un cruce entre las partes 3 y 4 | Pasa a `pulso-base`; `xf86-video-vesa`, a `pulso-desktop-xfce` |
 | El `.anterior` de la segunda publicación | 📖 GitHub rechaza un nombre repetido | Se borra antes del primer cambio de nombre; F1-2 publica varias veces |
 | El límite de memoria de LUKS2, al crear | 📖 Con zram, cryptsetup no mira la memoria libre | 512 MiB desde la creación; ya no hace falta `luksConvertKey` ni volver a pasar la frase |
-| Dónde va el `cryptsetup` de la live | 🔎 Falta ver cómo lo busca `kpmcore` | Carpeta propia, sin chocar con el de Void; el instalador de texto pasa el límite por su cuenta |
+| Dónde va el `cryptsetup` de la live | 📖 `kpmcore` no mira el `PATH` | Carpeta propia, montado encima del de Void solo en la memoria de la live; el instalador de texto pasa el límite por su cuenta |
 | Xorg no mira `/run`, y LightDM no puede adelantarse a DRM | Con el ajuste de LightDM puesto siempre, la carrera era posible | Enlaces a archivos que existen siempre; el ajuste, solo en modo seguro; F1-7 y F1-11 lo prueban con una gráfica lenta |
 | GRUB para UEFI en `pulso-base` | 📖 `grub` no trae `efibootmgr`; lo traen los paquetes `-efi` | Los cuatro, por nombre |

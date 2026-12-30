@@ -11,6 +11,8 @@ archivos del kit se pueden publicar en este repositorio.
 | `srcpkgs/pulso-artwork/files/fondos/pulso-minimal.jpg` | `wallpapers/native_2k/pulso-wallpaper-minimal-2720x1530.jpg` | Nada |
 | `srcpkgs/pulso-artwork/files/fondos/login.jpg` | `screens/login/fhd_1920x1080/pulso-login-1920x1080.jpg` | Nada |
 | `srcpkgs/pulso-artwork/files/hicolor/` | `icons/hicolor/` | Nada. Van el logo (`pulso-linux`) y el del menú (`start-here-pulso`) |
+| `srcpkgs/pulso-grub/files/fondo.png` | `screens/grub/fhd_1920x1080/pulso-grub-1920x1080.png` (sha256 `b7ef5205…1f4cee`) | Nada. El paquete lo pasa a JPG, que GRUB abre más rápido |
+| `srcpkgs/pulso-grub/files/logo.png` | `logos/native_2k/pulso-logo-horizontal-white-transparent-2720x1530.png` (sha256 `168b071a…6cfced89`) | Recortado a lo que se ve (alfa > 20) y reducido a 620x145 |
 
 El isotipo es el de la pantalla de arranque: `generar.py`, en la misma
 carpeta, dibuja la animación encima de él al compilar el paquete. Va a
@@ -29,6 +31,7 @@ una 4K sin agrandarlo.
 | Texto | Inter | Todo el escritorio |
 
 El logo no se redibuja, no se deforma ni se le cambian los colores. El
-tema del escritorio sale de `srcpkgs/pulso-artwork/files/tema.py`, y la
-pantalla de arranque, de `srcpkgs/pulso-plymouth/files/generar.py`; GRUB y
-SDDM anotarán acá lo que usen.
+tema del escritorio sale de `srcpkgs/pulso-artwork/files/tema.py`; la
+pantalla de arranque y el menú de GRUB, del `generar.py` de
+`srcpkgs/pulso-plymouth/files/` y de `srcpkgs/pulso-grub/files/`. SDDM
+anotará acá lo que use.
