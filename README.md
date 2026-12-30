@@ -8,8 +8,9 @@ de [Lázaro Linux](https://github.com/Entropio1984/lazaro-linux): se
 instala desde una memoria USB, en español, con pocas preguntas, y deja el
 equipo listo para usar, desde computadores viejos hasta equipos modernos.
 
-> **Todavía no se puede instalar.** El proyecto está en la fase 0:
-> pruebas de viabilidad sobre Void Linux antes de escribir el sistema.
+> **Todavía no se puede instalar.** La fase 0, las pruebas de viabilidad
+> sobre Void Linux, terminó el 29-12-2026. Sigue la fase 1: la base
+> instalable.
 
 ## Escritorios
 

@@ -2,7 +2,8 @@
 
 No es la ISO de Pulso: no trae instalador. Sirve para ver en el equipo
 real si `linux-lts` (6.12) con el `nvidia470` de Pulso da video, y si el
-sistema vuelve solo al video básico cuando no.
+sistema vuelve solo al video básico cuando no. **Las dos cosas pasaron el
+29-12-2026.**
 
 ## Lo que se sabe del equipo real
 
@@ -17,6 +18,8 @@ GT 740 (GK107, EVGA), BIOS, arranque desde Ventoy, monitor por HDMI.
 | 29-12-2026 | esta ISO, VESA, Ventoy normal | XFCE |
 | 29-12-2026 | esta ISO, NVIDIA, Ventoy modo grub2 | XFCE, pero solo a 640x480 |
 | 29-12-2026 | esta ISO, NVIDIA con `nvidia-drm.modeset=1` a mano | XFCE a 2560x1440 |
+| 29-12-2026 | esta ISO con `nvidia470` `_101`, NVIDIA, sin agregar nada | XFCE a 2560x1440 y 59,95 Hz |
+| 29-12-2026 | el mismo arranque, sin confirmar la imagen | a los 2 minutos, XFCE con `vesa` a 1280x1024 |
 
 - **Sin controlador, LightDM no arranca Xorg:** en BIOS no hay
   `/dev/dri` ni `/dev/fb0`, elogind no marca `seat0` como gráfico y
@@ -30,6 +33,9 @@ GT 740 (GK107, EVGA), BIOS, arranque desde Ventoy, monitor por HDMI.
   Con `nvidia-drm.modeset=1` escrito a mano en el menú, funcionó; desde
   `nvidia470-470.256.02_101` va de fábrica. Detalle en la sección 15 del
   [plan](../../docs/plan-pulso-linux.md).
+- **La vuelta sola funciona después de que NVIDIA dibujó:** los módulos
+  se descargan y `vesa` toma la tarjeta. Queda a 1280x1024 porque la BIOS
+  de la tarjeta no ofrece más (sus modos van de 320x200 a 1280x1024).
 - **nouveau:** Lázaro ya sabía que cuelga esta tarjeta. No se prueba más.
 
 ## Qué hacer en el equipo

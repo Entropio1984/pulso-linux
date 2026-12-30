@@ -277,4 +277,5 @@ cgroup (lo que hacía `elogind.wrapper`) y `/run` ya es tmpfs.
 ## Pendiente de la fase 0
 
 - **Julián:** F0-14, la GT 740 real con la ISO de prueba y el
-  `nvidia470` de Pulso.
+  `nvidia470` de Pulso. Hecha el 29-12-2026: pasa
+  ([cierre](README.md#cierre-29-12-2026)).
