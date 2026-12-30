@@ -13,6 +13,8 @@ set -euo pipefail
 RAIZ=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=../config.env
 . "$RAIZ/config.env"
+# La prueba semanal compila con una revisión más nueva que la fijada.
+VOID_PACKAGES_REV=${PULSO_VOID_PACKAGES_REV:-$VOID_PACKAGES_REV}
 
 SALIDA=$RAIZ/salida
 VP=$SALIDA/void-packages
@@ -27,7 +29,7 @@ id builder >/dev/null 2>&1 || useradd -G xbuilder -M builder
 if [ ! -d "$VP/.git" ]; then
 	git init -q "$VP"
 	git -C "$VP" remote add origin https://github.com/void-linux/void-packages
-	git -C "$VP" fetch -q --depth 1 origin "${VOID_PACKAGES_REV:-master}"
+	git -C "$VP" fetch -q --depth 1 origin "$VOID_PACKAGES_REV"
 	git -C "$VP" checkout -q FETCH_HEAD
 fi
 git -C "$VP" rev-parse HEAD > "$SALIDA/void-packages.rev"
@@ -39,6 +41,9 @@ for d in "$RAIZ"/srcpkgs/*; do
 	rm -rf "${VP:?}/srcpkgs/$n"
 	cp -a "$d" "$VP/srcpkgs/$n"
 done
+
+# Las dependencias salen compiladas del repositorio de Void de hoy.
+bash "$RAIZ/ci/void-al-dia.sh" "$VP" "$VOID_ESPEJO/current/bootstrap" "$VOID_ESPEJO/current/nonfree"
 
 # Espejo y forma de chroot, como common/travis/{set_mirror,prepare}.sh.
 sed -i "s|https://repo-default.voidlinux.org|$VOID_ESPEJO|g" "$VP"/etc/xbps.d/*.conf
@@ -65,7 +70,8 @@ fi
 estado=0
 for p in "$@"; do
 	echo "::group::xbps-src pkg $p"
-	if sudo -Eu builder ./xbps-src -j"$(nproc)" pkg "$p" 2>&1 | tee "$REGISTROS/xbps-src-$p.log"; then
+	# -1: si aun así falta una dependencia, falla enseguida, no la compila.
+	if sudo -Eu builder ./xbps-src -1 -j"$(nproc)" pkg "$p" 2>&1 | tee "$REGISTROS/xbps-src-$p.log"; then
 		echo "::endgroup::"
 		echo "OK: $p"
 	else

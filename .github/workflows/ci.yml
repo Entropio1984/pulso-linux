@@ -1,16 +1,27 @@
-# Pruebas de viabilidad de la fase 0 (docs/notas-fase-0.md, sección 4).
-# Todo lo que toca Void corre dentro de su contenedor oficial
+# Compila los paquetes de Pulso y corre las pruebas de la fase 0
+# (docs/notas-fase-0.md, sección 4) y de la fase 1 (docs/notas-fase-1.md,
+# sección 8). Todo lo que toca Void corre dentro de su contenedor oficial
 # (ci/en-void.sh); las versiones fijadas están en config.env.
-name: Fase 0
+#
+# Aquí no se publica nada para los equipos: eso lo hace "Publicar paquetes"
+# (publicar.yml), con la aprobación de Julián y los mismos paquetes que
+# probó esta corrida.
+name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Lunes, 2:23 en Bogotá. Compila todo con la revisión de void-packages
+    # de hace tres días (para entonces Void ya la compiló) y prueba lo
+    # publicado contra el Void de hoy: avisa cuando Void rompe algo antes de
+    # que lo cuente un usuario.
+    - cron: "23 7 * * 1"
   workflow_dispatch:
     # A mano se puede correr solo la instalación, reusando la ISO y el
     # pulso-calamares de una corrida anterior (sus artefactos duran 5 y
-    # 7 días): para arreglar una prueba de instalación sin compilar todo
+    # 30 días): para arreglar una prueba de instalación sin compilar todo
     # otra vez. Sin "reusar" corre todo, como en un PR.
     inputs:
       reusar:
@@ -35,7 +46,173 @@ permissions:
   contents: read
   actions: read # bajar los artefactos de otra corrida (reusar)
 
+env:
+  BINPKGS: salida/void-packages/hostdir/binpkgs
+  # Lo que ya está publicado: esas versiones no se vuelven a compilar.
+  REPO_URL: https://github.com/${{ github.repository }}/releases/download/repo
+
 jobs:
+  plan:
+    name: Qué se compila
+    if: ${{ !inputs.reusar }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matriz: ${{ steps.plan.outputs.matriz }}
+      void_packages_rev: ${{ steps.rev.outputs.rev }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Revisión de void-packages de hace tres días
+        id: rev
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          desde=$(date -u -d '3 days ago' +%FT%TZ)
+          rev=$(gh api "repos/void-linux/void-packages/commits?until=$desde&per_page=1" --jq '.[0].sha')
+          [ "${#rev}" -eq 40 ]
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          echo "Prueba semanal con void-packages $rev. Si todo pasa, se puede poner en \`config.env\` (VOID_PACKAGES_REV)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Plantillas nuevas, publicadas o cambiadas sin subir su versión
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PULSO_VOID_PACKAGES_REV: ${{ steps.rev.outputs.rev }}
+        run: |
+          python3 repo/publicar.py estado repo salida/publicado
+          python3 repo/plan.py matriz --publicado salida/publicado/publicado.json ${{ github.event_name == 'schedule' && '--todo' || '' }} >> "$GITHUB_OUTPUT"
+
+  paquetes:
+    name: Compilar ${{ matrix.paquete }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matriz) }}
+    env:
+      PULSO_VOID_PACKAGES_REV: ${{ needs.plan.outputs.void_packages_rev }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bajar la versión publicada
+        if: ${{ matrix.publicado }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 repo/publicar.py estado repo salida/publicado
+          python3 repo/plan.py bajar ${{ matrix.paquete }} "$BINPKGS" --publicado salida/publicado/publicado.json --desde "$REPO_URL"
+          # Las pruebas los instalan desde estas carpetas, cada una con su índice.
+          ci/en-void.sh sh -c "find $BINPKGS -name '*.xbps' -exec dirname {} + | sort -u | while read -r d; do xbps-rindex -a \$d/*.xbps; done"
+      - name: Buscar lo compilado en otra corrida
+        id: cache
+        if: ${{ !matrix.publicado }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.BINPKGS }}
+          key: paquetes-${{ matrix.paquete }}-${{ matrix.clave }}
+      - name: Compilar con xbps-src
+        id: compilar
+        if: ${{ !matrix.publicado && steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          bash ci/liberar-disco.sh
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git sudo curl &&
+            bash ci/xbps-src.sh ${{ matrix.paquete }}'
+          # salida/ la creó el contenedor (root y builder).
+          sudo chown -R "$(id -u):$(id -g)" "$BINPKGS"
+      - name: Anotar de qué plantilla salieron
+        run: python3 repo/plan.py anotar ${{ matrix.paquete }} "$BINPKGS"
+      - name: Guardar para otra corrida
+        if: ${{ steps.compilar.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.BINPKGS }}
+          key: paquetes-${{ matrix.paquete }}-${{ matrix.clave }}
+      # Los que se publican son estos mismos archivos: 30 días para aprobar.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquetes-${{ matrix.paquete }}
+          path: ${{ env.BINPKGS }}
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.compilar.outcome != 'skipped' }}
+        with:
+          name: registros-${{ matrix.paquete }}
+          path: |
+            salida/registros/
+            salida/binpkgs.txt
+            salida/void-packages.rev
+
+  firma:
+    name: Firma y publicación simulada (F1-1, F1-2)
+    if: ${{ !inputs.reusar }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publicación cortada en cada llamada a GitHub
+        run: python3 pruebas/fase1/f1-2-simulada.py
+      - name: Firma, con xbps de Void
+        if: always()
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash python3 openssl &&
+            bash pruebas/fase1/f1-1-firma.sh'
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-firma
+          path: salida/pruebas/
+
+  release:
+    name: Publicación en una Release de prueba (F1-2)
+    needs: paquetes
+    # Un PR desde una copia del repositorio no tiene permiso para escribir.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60 # cada cambio puede tardar minutos en verse
+    permissions:
+      contents: write # la Release repo-pruebas
+    # De a una: todas las corridas usan la misma Release.
+    concurrency:
+      group: repo-pruebas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: paquetes-*
+          path: salida/paquetes
+      - name: Firmar, publicar tres veces, instalar, rechazar y volver atrás
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash pruebas/fase1/f1-2-release.sh salida/paquetes
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-release
+          path: salida/pruebas/
+
+  publicado:
+    name: Lo publicado, en el Void de hoy
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar todo desde el repositorio de Pulso
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 repo/publicar.py estado repo salida/publicado
+          [ -s salida/publicado/publicado.json ] || exit 0
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash python3 openssl void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
+            bash pruebas/fase1/instalar-publicado.sh '"$REPO_URL"' repo/pulso.pub.pem salida/publicado'
+
   xbps:
     name: xbps y pruebas sueltas (F0-4, F0-7, F0-8, F0-12, F0-13)
     if: ${{ !inputs.reusar }}
@@ -149,24 +326,19 @@ jobs:
 
   nvidia470:
     name: nvidia470 de Pulso (F0-9, F0-10)
-    if: ${{ !inputs.reusar }}
+    needs: paquetes
+    # Aunque no haya compilado otro paquete. Si falta este, falla al bajarlo.
+    if: ${{ !cancelled() && needs.paquetes.result != 'skipped' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Liberar disco
         run: bash ci/liberar-disco.sh
-      - name: Compilar nvidia470 con xbps-src
-        run: |
-          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git sudo curl &&
-            bash ci/xbps-src.sh nvidia470'
-      # Antes de las pruebas: así otra corrida los puede reusar (trabajo
-      # iso-gt740) aunque una prueba falle o todavía no termine.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: paquetes-nvidia470
-          path: salida/void-packages/hostdir/binpkgs/
-          retention-days: 7
+          path: ${{ env.BINPKGS }}
       - name: Instalar, compilar el módulo para cada kernel y probar Xorg
         run: |
           ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash curl zstd void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
@@ -178,11 +350,7 @@ jobs:
         if: always()
         with:
           name: pruebas-nvidia470
-          path: |
-            salida/pruebas/
-            salida/registros/
-            salida/binpkgs.txt
-            salida/void-packages.rev
+          path: salida/pruebas/
 
   iso-gt740:
     name: ISO de prueba de la GT 740 (F0-14, ensayo en QEMU)
@@ -197,7 +365,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: paquetes-nvidia470
-          path: salida/void-packages/hostdir/binpkgs
+          path: ${{ env.BINPKGS }}
           run-id: ${{ inputs.reusar || github.run_id }}
           github-token: ${{ inputs.reusar && github.token || '' }}
       - name: Construir la ISO
@@ -256,18 +424,17 @@ jobs:
           path: salida/pruebas/
 
   calamares:
-    name: Calamares con xbps-src (F0-2, primera parte)
-    if: ${{ !inputs.reusar }}
+    name: Calamares sin pantalla (F0-2, primera parte)
+    needs: paquetes
+    if: ${{ !cancelled() && needs.paquetes.result != 'skipped' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Liberar disco
-        run: bash ci/liberar-disco.sh
-      - name: Compilar pulso-calamares con xbps-src
-        run: |
-          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git sudo curl &&
-            bash ci/xbps-src.sh pulso-calamares'
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes-pulso-calamares
+          path: ${{ env.BINPKGS }}
       - name: Instalar y arrancar sin pantalla
         run: |
           ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash &&
@@ -279,16 +446,7 @@ jobs:
         if: always()
         with:
           name: pruebas-calamares
-          path: |
-            salida/pruebas/
-            salida/registros/
-            salida/binpkgs.txt
-            salida/void-packages.rev
-      - uses: actions/upload-artifact@v4
-        with:
-          name: paquetes-calamares
-          path: salida/void-packages/hostdir/binpkgs/
-          retention-days: 7
+          path: salida/pruebas/
 
   instalacion:
     name: Instalación con Calamares y arranques en QEMU (${{ matrix.esquema }})
@@ -314,8 +472,8 @@ jobs:
           github-token: ${{ inputs.reusar && github.token || '' }}
       - uses: actions/download-artifact@v4
         with:
-          name: paquetes-calamares
-          path: salida/void-packages/hostdir/binpkgs
+          name: paquetes-pulso-calamares
+          path: ${{ env.BINPKGS }}
           run-id: ${{ inputs.reusar || github.run_id }}
           github-token: ${{ inputs.reusar && github.token || '' }}
       - name: Instalar QEMU, OVMF y lo que mira las capturas

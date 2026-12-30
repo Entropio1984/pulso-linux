@@ -26,6 +26,9 @@ equipo listo para usar, desde computadores viejos hasta equipos modernos.
 - [Notas de la fase 0](docs/notas-fase-0.md),
   [pruebas de la fase 0](docs/fase-0/README.md) y
   [informe de resultados](docs/fase-0/informe.md)
+- [Notas de la fase 1](docs/notas-fase-1.md): qué entra en cada parte y
+  con qué pruebas se da por buena
+- [Repositorio de paquetes](repo/LEEME.md): cómo se firman y se publican
 - [Optimización futura para x86-64-v3/v4](docs/arquitectura-x86-64-v3-v4.md)
   (no entra en la versión 1)
 

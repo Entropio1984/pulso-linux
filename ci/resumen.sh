@@ -1,6 +1,6 @@
 #!/bin/bash
-# Convierte los resultado.txt de las pruebas de la fase 0 en tablas
-# Markdown para el resumen del trabajo en GitHub Actions.
+# Convierte los resultado.txt de las pruebas en tablas Markdown para el
+# resumen del trabajo en GitHub Actions.
 #
 # Uso: bash ci/resumen.sh [salida/pruebas] >> "$GITHUB_STEP_SUMMARY"
 dir=${1:-salida/pruebas}
