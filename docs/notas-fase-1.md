@@ -90,9 +90,10 @@ revisión:
 - **Una versión publicada no se toca.** Si cambia una plantilla y no su
   `revision`, la CI falla.
 - **Limpieza:** se guardan las tres últimas versiones de cada paquete.
-- **Seguir a Void:** una vez por semana la CI prueba con la revisión de
-  `void-packages` más nueva que Void ya compiló, y avisa si se puede
-  adelantar `VOID_PACKAGES_REV` (plan, sección 12).
+- **Seguir a Void:** los lunes la CI compila todo con el `void-packages`
+  de hace tres días, que Void ya alcanzó a compilar. Si pasa, dice qué
+  revisión se puede poner en `VOID_PACKAGES_REV` (plan, sección 12).
+  Además instala lo publicado en el Void de ese día.
 
 ### Comprobado
 
@@ -117,6 +118,18 @@ revisión:
   dependencias (glibc y X de 32 bits) piden el multilib de Void.
 - ✅ **`xbps-rindex -a` no avisa** si un paquete cambió sin subir su
   versión: lo salta y termina bien. Lo tiene que ver la CI.
+- ✅ **Tampoco avisa si aparta un paquete.** Cuando cambia una biblioteca
+  y otro paquete del índice todavía usa la vieja, los deja a un lado
+  (`Staged`), no le llegan a nadie y termina bien. Lo mismo hace con una
+  versión menor que la publicada. `repo/indice.sh` mira los tres casos y
+  corta.
+- ✅ **`xbps-src` solo usa el paquete de Void si tiene la misma versión
+  que la plantilla.** En la fase 0 anotamos que alcanzaba con una mayor,
+  y no es así: Void publicó otra versión de kpmcore y la CI lo compiló
+  por su cuenta para `pulso-calamares`. Lo frenó `plan.py`, que no deja
+  pasar paquetes de otra plantilla. Ahora `ci/xbps-src.sh` pone las
+  plantillas de Void en la versión publicada ese día, y si aun así falta
+  algo, falla sin compilarlo.
 - ✅ **`xbps-rindex -c` borra del índice** lo que no esté en la carpeta:
   no se usa al publicar por partes.
 - 📖 En un repositorio público son gratis los

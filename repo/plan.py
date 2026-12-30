@@ -223,9 +223,8 @@ def main():
         if f"{paquete}-{v}" not in hay:
             sys.exit(f"En {carpeta} no está {paquete}-{v}")
         if hay - suyos:
-            sys.exit("No son de esta plantilla: " + " ".join(sorted(hay - suyos)) + ". xbps-src compila una "
-                     "dependencia desde la fuente cuando Void todavía no la tiene compilada: void-packages va "
-                     "más adelante que su repositorio (VOID_PACKAGES_REV en config.env).")
+            sys.exit("No son de esta plantilla: " + " ".join(sorted(hay - suyos)) + ". xbps-src compiló una "
+                     "dependencia desde la fuente, y ci/xbps-src.sh tendría que evitarlo.")
         with open(os.path.join(carpeta, "plantilla.json"), "w", encoding="utf-8") as f:
             json.dump({"paquete": paquete, "version": v, "huella": huella(paquete), "archivos": archivos},
                       f, indent=1, sort_keys=True)
