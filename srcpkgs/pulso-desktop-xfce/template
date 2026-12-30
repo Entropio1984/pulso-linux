@@ -6,10 +6,10 @@
 # en la lista de la ISO: xbps no deja quitar una dependencia.
 pkgname=pulso-desktop-xfce
 version=0.1.0
-revision=1
+revision=2
 depends="pulso-base>=0.1.0 pulso-artwork>=0.1.0
  xorg-minimal xorg-input-drivers xorg-video-drivers xf86-video-intel
- xf86-video-vesa xf86-video-fbdev mesa-dri setxkbmap xauth xsetroot
+ xf86-video-vesa xf86-video-fbdev mesa-dri setxkbmap xauth xwallpaper
  lightdm lightdm-gtk-greeter accountsservice
  xfce4-session xfce4-settings xfce4-panel xfwm4 xfdesktop xfce4-appfinder
  xfce4-terminal xfce4-notifyd xfce4-power-manager xfce4-screensaver

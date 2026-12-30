@@ -27,11 +27,14 @@ Imágenes:
 - onda.png: la onda elíptica, a la mitad; el tema la agranda.
 - campo.png, campo-destello.png, punto.png, pop.png, cursor.png: el
   pedido de la clave.
+- barra.png y barra-llena.png: un punto de cada color de la línea que
+  muestra la copia a la memoria. El tema los estira.
 
 Además completa pulso.script (al lado de este archivo) con los valores que
-dependen del dibujo y lo deja en DESTINO.
+dependen del dibujo y lo deja en DESTINO. Y hace ESPERA, la imagen que pone
+el escritorio mientras se abre: el logo quieto, en el mismo lugar.
 
-Uso: python3 -I generar.py ISOTIPO DESTINO
+Uso: python3 -I generar.py ISOTIPO DESTINO ESPERA
 """
 import math
 import os
@@ -47,9 +50,11 @@ AZUL = np.array([37, 99, 235], np.float32)           # #2563EB
 VIOLETA = np.array([124, 58, 237], np.float32)       # #7C3AED
 NUCLEO = np.array([215, 248, 255], np.float32)       # cian casi blanco
 ELEVADO = np.array([14, 22, 48], np.float32)         # #0E1630
+BARRA = np.array([22, 32, 63], np.float32)           # #16203F, la de GRUB
 PUNTO = np.array([230, 247, 255], np.float32)
 
 ANCHO_LOGO = 560          # a 1080 líneas; centro del logo al 45 % del alto
+ESPERA = (2560, 1080)     # la más ancha que hay; a las demás les sobra a los lados
 MARGEN = 340              # espacio para el aura y la onda
 FPS = 25                  # los tics de pulso.script
 CICLO = 3.0
@@ -316,6 +321,16 @@ def puntos():
     return np.round(punto).astype(np.uint8), np.round(pop).astype(np.uint8)
 
 
+def espera(logo):
+    """El fondo con el logo. Llevada a la altura de una pantalla y recortada
+    a los lados, el logo queda donde lo deja el tema."""
+    capa, x, y = logo
+    img = Image.new("RGB", ESPERA, tuple(int(v) for v in FONDO))
+    capa = Image.fromarray(capa, "RGBA")
+    img.paste(capa, (round(ESPERA[0] / 2 + x), round(ESPERA[1] * 0.45 + y)), capa)
+    return img
+
+
 def curva_destello():
     """Opacidad del destello en cada tic del ciclo: sube rápido, cae
     despacio y se apaga antes del ciclo siguiente."""
@@ -334,7 +349,7 @@ def curva_destello():
 
 
 def main():
-    ruta, destino = sys.argv[1], sys.argv[2]
+    ruta, destino, archivo_espera = sys.argv[1:]
     os.makedirs(destino, exist_ok=True)
     p = preparar(ruta)
     valores = []
@@ -345,7 +360,9 @@ def main():
         valores.append("%s_X%s = %g; %s_Y%s = %g;" % (nombre, n, capa[1] / escala, nombre, n, capa[2] / escala))
 
     logo = np.dstack([np.round(p["color"]), np.round(p["alfa"] * 255)]).astype(np.uint8)
-    lugar("LOGO", recortar(logo, p["centro"]), "logo.png")
+    logo = recortar(logo, p["centro"])
+    lugar("LOGO", logo, "logo.png")
+    espera(logo).save(archivo_espera, optimize=True)
     lugar("DOBLE", logo_doble(ruta), "logo-2x.png")
     lugar("DESTELLO", recortar(capa_destello(p), p["centro"]), "destello.png")
     lugar("RESPIRO", recortar(capa_respiro(p), p["centro"]), "respiro.png")
@@ -369,6 +386,9 @@ def main():
     cursor = np.zeros((26, 2, 4), np.uint8)
     cursor[...] = [0, 212, 255, 230]
     guardar(cursor, os.path.join(destino, "cursor.png"))
+    for archivo, color in (("barra.png", BARRA), ("barra-llena.png", AZUL)):
+        punto = np.concatenate([color, [255]]).astype(np.uint8)
+        guardar(punto.reshape(1, 1, 4), os.path.join(destino, archivo))
 
     # Todos los tics: un elemento sin valor no es 0 para Plymouth (es NAN).
     sentencias = ["curva[%d] = %g;" % (i, v) for i, v in enumerate(curva_destello())]

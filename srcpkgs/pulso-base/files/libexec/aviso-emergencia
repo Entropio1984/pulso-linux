@@ -1,11 +1,14 @@
 #!/bin/sh
 # Explica en el idioma de LANG qué hacer en la consola de emergencia, que se
 # abre si el arranque se detiene por un disco. En un equipo viejo es de lo
-# más probable, y lo demás que dice ahí está en inglés.
+# más probable, y lo demás que dice ahí está en inglés. También, qué pasa
+# si no hay dónde dibujar la animación.
 #
 #   aviso-emergencia montar DISCO   un disco no se pudo revisar o montar.
 #                                   DISCO es el del sistema
 #   aviso-emergencia falta          el disco del sistema no aparece
+#   aviso-emergencia arranque       está arrancando, sin animación
+#   aviso-emergencia clave          y va a pedir la clave del disco
 #
 # La usan la etapa 1 (core-services, 00-pulso-consola.sh) y el initramfs,
 # que lleva los textos ya hechos (dracut, 91pulso-consola).
@@ -36,5 +39,10 @@ case $1 in
 		printf '%s\n\n' "$(_ 'Revisa que el disco, o la memoria USB, esté bien conectado. Si está cifrado,\nla clave pudo estar mal escrita. Escribe una de estas órdenes y pulsa Enter:')"
 		orden "reboot -f" "$(_ 'para reiniciar y probar otra vez')"
 		orden "poweroff -f" "$(_ 'para apagar el equipo')" ;;
+	arranque)
+		titulo "$(_ 'Pulso Linux está arrancando.')"
+		printf '%s\n' "$(_ 'El escritorio puede tardar un par de minutos en aparecer.')" ;;
+	clave)
+		printf '%s\n' "$(_ 'El disco está cifrado: donde dice "Enter passphrase", escribe su clave y pulsa\nEnter. Mientras la escribes no se ve nada: es normal.')" ;;
 esac
 echo

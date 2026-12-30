@@ -90,3 +90,19 @@ msgstr "to restart and try again"
 #: libexec/aviso-emergencia
 msgid "para apagar el equipo"
 msgstr "to turn the computer off"
+
+#: libexec/aviso-emergencia
+msgid "Pulso Linux está arrancando."
+msgstr "Pulso Linux is starting."
+
+#: libexec/aviso-emergencia
+msgid "El escritorio puede tardar un par de minutos en aparecer."
+msgstr "The desktop may take a couple of minutes to appear."
+
+#: libexec/aviso-emergencia
+msgid ""
+"El disco está cifrado: donde dice \"Enter passphrase\", escribe su clave y pulsa\n"
+"Enter. Mientras la escribes no se ve nada: es normal."
+msgstr ""
+"The disk is encrypted: type its passphrase below and press Enter. Nothing\n"
+"shows up while you type: that is normal."

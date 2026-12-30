@@ -7,19 +7,12 @@ pulso_emergencia() (
 	# Con rd.break la pidió alguien que sabe lo que hace.
 	! getarg rd.break || return 0
 
-	# shellcheck disable=SC1091 # la escribe dracut
-	[ ! -r /etc/locale.conf ] || . /etc/locale.conf
-	case ${LANG:-es} in
-		es*|C*|POSIX) idioma=es ;;
-		pt*) idioma=pt_BR ;;
-		*) idioma=en ;;
-	esac
 	# shellcheck disable=SC2154 # root es de dracut: "block:/dev/..."
 	disco=$(readlink -e "${root#block:}")
 	if [ -n "$disco" ]; then
-		sed "s|@DISCO@|$disco|" "/usr/share/pulso/emergencia/montar.$idioma"
+		/usr/libexec/pulso-texto montar "$disco"
 	else
-		cat "/usr/share/pulso/emergencia/falta.$idioma"
+		/usr/libexec/pulso-texto falta
 	fi
 ) 2> /dev/null
 pulso_emergencia
