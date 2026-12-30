@@ -757,5 +757,7 @@ Calamares.
 - **Recomendaciones de Julián** a esas notas, el mismo día: aplicadas
   (sección 11 de las notas). Las que cambian el plan: un repositorio por
   Release, el índice se reemplaza sin borrarlo antes, el actualizador usa
-  un solo índice en toda la corrida, y `cryptsetup` y `os-prober` cuelgan
-  de `pulso-base` para no irse con Calamares.
+  un solo índice en toda la corrida, la elección de la gráfica,
+  `cryptsetup` y `os-prober` van en `pulso-base` para no irse con la
+  live, y LUKS2 se crea con un límite de 512 MiB para el cálculo de la
+  clave.
