@@ -25,7 +25,7 @@ xbps-rindex -a "$REPO"/*.xbps > /dev/null
 # Antes que los de Void y que el 00-pulso.conf que trae pulso-base, que
 # apunta a lo publicado.
 echo "repository=$REPO" > /etc/xbps.d/0-prueba.conf
-PROPIOS="pulso-base pulso-icon-theme pulso-artwork pulso-desktop-xfce pulso-calamares"
+PROPIOS="pulso-plymouth pulso-base pulso-icon-theme pulso-artwork pulso-desktop-xfce pulso-calamares"
 
 instalar() {
 	xbps-install -y "$@" > "$T/instalar" 2>&1 </dev/null || {
@@ -101,6 +101,21 @@ if grep -q '^ZRAM_TAMANO=75$' /etc/pulso/memoria.conf; then
 	pasa "reinstalar pulso-base respeta /etc/pulso/memoria.conf"
 else
 	falla "reinstalar pulso-base pisó /etc/pulso/memoria.conf"
+fi
+
+# La pantalla de arranque es la de Pulso, salvo que la persona elija otra.
+tema() { sed -n 's/^[[:space:]]*Theme[[:space:]]*=//p' /etc/plymouth/plymouthd.conf; }
+if [ "$(tema)" = pulso ] && [ -e /usr/share/plymouth/themes/pulso/pulso.plymouth ]; then
+	pasa "Plymouth usa el tema de Pulso"
+else
+	falla "el tema de Plymouth quedó en \"$(tema)\""
+fi
+sed -i 's/^Theme=.*/Theme=spinner/' /etc/plymouth/plymouthd.conf
+instalar -f plymouth pulso-plymouth
+if [ "$(tema)" = spinner ]; then
+	pasa "reinstalar plymouth y pulso-plymouth respeta el tema que eligió la persona"
+else
+	falla "reinstalar plymouth y pulso-plymouth cambió el tema a \"$(tema)\""
 fi
 
 # --- todos ----------------------------------------------------------------------

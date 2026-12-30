@@ -1,13 +1,13 @@
 # Notas de implementación para la fase 1 de Pulso Linux
 
-Acompañan a [plan-pulso-linux.md](plan-pulso-linux.md) (revisión 3.9).
+Acompañan a [plan-pulso-linux.md](plan-pulso-linux.md) (revisión 3.10).
 Dicen qué va en cada parte de la fase 1, qué se comprobó antes de
 escribir código, qué falta comprobar y con qué prueba se da por buena.
 
 - **Fecha:** 29-12-2026. Revisadas por Julián el mismo día: sus
   recomendaciones y qué se hizo con cada una están en la sección 11.
-  La sección 3 y el modo gráfico seguro están al día con lo que se
-  aprendió al escribir la parte 2 (30-12-2026).
+  Las secciones 3 y 4 están al día con lo que se aprendió al escribir la
+  parte 2 y la pantalla de arranque de la parte 3 (30-12-2026).
 - **Origen:** la lista de la fase 1 del plan (sección 3) y lo que la
   fase 0 dejó pendiente.
 - **Verificado contra:** el código de xbps 0.60.7 (`b834536`),
@@ -117,7 +117,8 @@ revisión:
   puesta de antemano.
 - ✅ El archivo de la clave (`/var/db/xbps/keys/<huella>.plist`) sale de
   la clave pública con un script corto: la huella es la misma que calcula
-  xbps.
+  xbps. La de Pulso está en el repositorio desde el 30-12-2026 y va
+  puesta en `pulso-base`; F1-1 revisa que sea esa y ninguna otra.
 - ✅ xbps sigue las redirecciones de GitHub y retoma una descarga
   cortada.
 - ✅ **Si el índice falta un momento, nada se rompe:** el equipo sigue con
@@ -184,7 +185,9 @@ revisión:
 | Kernel | `sysctl` en `/usr/lib/sysctl.d/`; lo que no es `sysctl` (MGLRU, `dirty_bytes` según la RAM) en la etapa 1 de runit. Las páginas gigantes no se tocan: el kernel de Void ya las trae en `madvise` | ✏️ ✅ |
 | Tareas | `pulso-trim` y `pulso-cleanup`, con `snooze -t`. Esperan 10 minutos tras el arranque y corren con prioridad baja | ✅ |
 | `/tmp` | Se vacía en cada arranque. Void no lo hace, y en un sistema instalado `/tmp` está en el disco | ✏️ ✅ |
-| Arranque | dracut del #18, sin nouveau (pesa más de 100 MiB con su firmware y carga antes de elegir el modo de video), y cierre de Plymouth al final de la etapa 1 | ✅ |
+| Arranque | dracut del #18, sin nouveau (pesa más de 100 MiB con su firmware y carga antes de elegir el modo de video). El cierre de Plymouth va con el tema, en `pulso-plymouth` (sección 4) | ✅ |
+| Si el escritorio no llega | El servicio `pulso-desktop-check`: pasa solo al modo gráfico seguro, y si eso no alcanza dice en la consola qué hacer (sección 4) | ✏️ ✅ |
+| Si falla un disco | La consola de emergencia, la de la etapa 1 y la del initramfs, a la vista y con una explicación (sección 4) | ✏️ ✅ |
 | Sonido | Los enlaces de PipeWire (2.2) | ✅ |
 | Discos | Regla de `udev` con BFQ para los mecánicos (#41) | ✅ |
 | Lista de servicios | Una carpeta, `/usr/share/pulso/servicios/`, con un archivo por paquete: así cada escritorio agrega el de su pantalla de inicio. La leen la ISO, `--post-copia` y las pruebas. `elogind` y `polkitd` no van: los arranca D-Bus (#22) | ✏️ ✅ |
@@ -299,9 +302,9 @@ que entra. Con tres excepciones:
 - **Un solo menú** para BIOS y UEFI (✅ viene de `iso/gt740`), con lista
   fija de resoluciones: Pulso, modo gráfico seguro, copiar a la memoria e
   instalador de texto.
-- **Plymouth definitivo:** el diseño ya aprobado, con menos memoria y con
-  el fondo entero también en 6.12. Si el tema no alcanza para eso, va un
-  Plymouth más nuevo en el repositorio de Pulso.
+- ✏️ ✅ **Plymouth definitivo**, en su propio paquete, `pulso-plymouth`:
+  el diseño ya aprobado, con menos memoria y con el fondo entero también
+  en 6.12. No hizo falta un Plymouth más nuevo (más abajo).
 - **Zram de la live**, etiqueta `PULSO_LIVE` (con la de Void, dos USB
   conectados se confunden) y usuario `pulso` con clave `pulso` para las
   consolas de texto.
@@ -324,11 +327,65 @@ que entra. Con tres excepciones:
   se reconoce, y cualquier gráfica para la que este kernel no traiga
   controlador (una VIA, o una Intel más nueva que el kernel). Sin
   controlador, LightDM esperaría para siempre con la pantalla en negro.
+- ✏️ ✅ **Y si el controlador existe pero falla**, el equipo pasa solo a
+  ese modo a los 20 segundos, sin reiniciar (más abajo).
 - ✏️ **En modo seguro el equipo no se suspende**, tampoco al cerrar la
   tapa. Al despertar, sin controlador, la pantalla se quedaría en negro.
+- **La animación** se ve también en este modo si el equipo arranca con
+  UEFI. En BIOS no, porque GRUB le deja al kernel la pantalla en modo de
+  texto. 🔎 Con `gfxpayload=keep` en esa entrada del menú el kernel
+  tendría dónde dibujarla: se prueba con el menú de la ISO.
+- ✏️ ✅ **Y se ve desde el principio.** Si no hay controlador, Plymouth
+  espera 8 segundos por si aparece uno. En la CI el equipo ya estaba en la
+  pantalla de inicio para entonces, sin haber mostrado nada; con disco
+  cifrado, también se habría demorado el pedido de la clave. Con el modo
+  seguro elegido en el menú, ahora no espera. Si lo eligió el equipo solo
+  la espera sigue, porque lo decide después de abrir la animación.
+
+### La pantalla de arranque (`pulso-plymouth`) ✏️ ✅
+
+- **Las imágenes las dibuja la compilación del paquete**, desde el
+  isotipo del kit: 39, que pesan 1,4 MiB. En el repositorio va solo el
+  isotipo.
+- **25 cuadros por segundo** en lugar de 50: se ve igual, y un equipo
+  viejo gasta casi la mitad. Además corre con la prioridad más baja: solo
+  usa el procesador que el arranque deja libre.
+- **Memoria:** 20 MiB en la prueba (1280x800), contra 28 del tema de la
+  fase 0. Depende de la pantalla: 12 MiB a 1024x600, 26 a 1920x1080 y 69
+  en una 4K. Se libera al llegar la pantalla de inicio.
+- **El fondo queda entero con 6.12 y con 6.18:** el tema lo pinta otra vez
+  durante el primer medio segundo.
+- **Cómo se cierra.** La fase 0 usaba `plymouth quit --retain-splash`, y
+  resultó mala idea: la imagen no queda (sale negro), y si LightDM falla
+  la consola de texto no se ve nunca más. Ahora, al final de la etapa 1,
+  se pasa a la consola 7, donde LightDM abre Xorg, se la pinta del color
+  de la marca y ahí se cierra Plymouth. Xorg arranca sin fondo y LightDM
+  pinta el mismo color antes de dibujar la pantalla de inicio. Entre la
+  animación y esa pantalla no se ve la consola.
+- **No puede frenar el arranque:** con Plymouth colgado a propósito, el
+  equipo siguió a los 7,5 segundos.
+- **Se elige en `/etc/plymouth/plymouthd.conf`.** Si la persona pone otro
+  tema, las actualizaciones lo respetan.
+
+### Si algo falla antes del escritorio ✏️ ✅
+
+Sin esto, en todos estos casos queda una pantalla negra o la animación
+girando sin fin. Los textos salen en español, inglés o portugués, según
+el idioma del sistema, y están escritos para la letra de la consola, que
+no tiene todos los acentos del portugués.
+
+| Qué falla | Qué pasa |
+|---|---|
+| Ningún controlador se hace cargo de la gráfica | A los 20 segundos se pone el modo gráfico seguro y LightDM arranca de nuevo, sin tocar nada |
+| El escritorio no llega en un minuto | Aparece la consola, con lo que pasa y qué hacer: elegir el modo gráfico seguro al reiniciar, o entrar ahí mismo. Si LightDM se cae una y otra vez, se lo detiene para que se pueda leer. Si al final el escritorio llega, el aviso se borra |
+| Un disco no se puede revisar o montar | La consola de emergencia de Void, que antes quedaba detrás de la animación, con las cuatro órdenes que hacen falta y el nombre del disco del sistema ya puesto |
+| Hay otro disco cifrado (`/etc/crypttab`) | Se quita la animación antes de que Void pida la clave en texto |
+| El disco del sistema no aparece | dracut lo espera un minuto (de fábrica son tres) y dice qué revisar. El tiempo que la persona tarda en escribir la clave no cuenta |
 
 ### Falta comprobar
 
+- 🔎 **La animación en un equipo real.** Todo lo de arriba se midió en
+  QEMU. Se ve por primera vez con la 0.1, en el K53SV y en la GT 740.
 - 🔎 **Visor de PDF** sin WebKit: se miden `evince`, `xreader` y
   `qpdfview` y queda el más liviano. Si ninguno conviene, Firefox abre
   los PDF, como en la live de Lázaro.
@@ -354,6 +411,13 @@ que entra. Con tres excepciones:
   `pulso-drivers` vuelve al modo normal con quitar esa palabra. Lo que la
   lee está en `pulso-base`, así que sigue ahí después de quitar
   `pulso-live`.
+- ✏️ **El menú del sistema instalado lleva una entrada "modo gráfico
+  seguro".** El aviso del minuto (sección 4) manda a elegirla. La arma un
+  script de `/etc/grub.d/`, que toma la primera entrada y le agrega
+  `pulso.video=seguro`: así sigue al kernel más nuevo.
+- ✏️ **El initramfs se arma después de poner el idioma.** Lleva adentro el
+  de `/etc/locale.conf`, y con él explica qué hacer si el disco del
+  sistema no aparece.
 - ✏️ **`--post-copia` corre desde una copia propia**, fuera de los
   archivos de `pulso-live`, porque lo borra a mitad de camino.
 - ✏️ **GRUB:** `GRUB_DEFAULT=saved` apuntando a la primera entrada, que
@@ -501,13 +565,14 @@ Las de la fase 0 siguen corriendo.
 |---|---|---|---|
 | F1-1 | 1 | Firma | con la clave puesta instala sin preguntar; con otra clave o con un paquete cambiado, se niega |
 | F1-2 | 1 | Publicación | todo se instala desde la dirección real; una versión repetida se rechaza; funciona varias veces seguidas; si se corta la subida o el cambio de índice, sigue sirviendo lo anterior |
-| F1-3 | 2 | Los paquetes de Pulso en un Void limpio, con `base-files` ya instalado | ningún archivo de otro paquete, comparando con todo lo que publica Void; `xbps-pkgdb -a` sin quejas; el nombre y el fondo siguen después de actualizar `base-files` y `xfdesktop` |
+| F1-3 | 2 y 3 | Los paquetes de Pulso en un Void limpio, con `base-files` ya instalado | ningún archivo de otro paquete, comparando con todo lo que publica Void; `xbps-pkgdb -a` sin quejas; el nombre y el fondo siguen después de actualizar `base-files` y `xfdesktop`; el tema de arranque es el de Pulso, y si la persona elige otro queda ese |
 | F1-4 | 2 | Sistema en marcha, en QEMU | zram, earlyoom, `sysctl`, sonido, registros y hora como dice la tabla; una tarea atrasada corre al encender; sin memoria se cierra el programa que la ocupa y no el escritorio |
+| F1-4, con fallas | 3 | Cinco arranques: sin controlador de video, sin escritorio, con otro disco cifrado, con un disco que no se puede montar y sin el disco del sistema | el primero llega a XFCE solo; en los demás, la pantalla dice qué pasó y qué hacer, y lo que se escribe se ve |
 | F1-5 | 2 | XFCE | una cuenta nueva sale con los ajustes de Pulso; una mejora llega a otra que ya existía y respeta lo que cambió; la tecla Windows abre el menú |
 | F1-6 | 3 | Tamaño | la ISO pesa menos de 2 GiB o la CI falla |
 | F1-7 | 3 | Arranque de la live | llega a XFCE con 2 GiB de RAM en BIOS y UEFI, y también desde Ventoy; en modo normal, LightDM espera aunque la gráfica tarde 5 segundos en aparecer |
-| F1-8 | 3 | Modo gráfico seguro | llega a XFCE a 1024x768 o más, en BIOS y UEFI; una Kepler simulada lo elige sola. La parte 2 ya lo prueba sin la ISO |
-| F1-9 | 3 | Plymouth | fondo entero con los dos kernels, pedido de clave visible y menos memoria que el de la fase 0 (28 MiB) |
+| F1-8 | 3 | Modo gráfico seguro | llega a XFCE a 1024x768 o más, en BIOS y UEFI; una Kepler simulada lo elige sola. F1-4 ya lo prueba sin la ISO |
+| F1-9 | 3 | Pantalla de arranque, en un sistema instalado, con BIOS y UEFI, ext4 y LUKS (reemplaza a F0-16) | fondo entero con los dos kernels; un punto por cada tecla de la clave; menos memoria que el tema de la fase 0 (28 MiB); de la animación a la pantalla de inicio no se ve la consola |
 | F1-10 | 4 | Instalación desde la ISO, con la pantalla de particiones real | ext4 y LUKS, en BIOS y UEFI, sin red y con 2 GiB de RAM; el disco cifrado también abre con 2 GiB |
 | F1-11 | 4 | Sistema instalado | sin restos de la live y con todos los programas de la lista; servicios de la lista, ni uno más; arrancan los dos kernels; hereda el modo seguro, ya sin `pulso-live`; en modo normal, LightDM espera a la gráfica como en F1-7 |
 | F1-12 | 4 | Al lado de Windows, en BIOS y en UEFI | su partición queda intacta, aparece en el menú y el reloj pasa a hora local; sin Windows, el reloj queda en UTC |
@@ -549,6 +614,11 @@ ISO, un arranque en la GT 740 confirma que el modo seguro se elige solo
 | 2.3 | `--post-copia` instala `pulso-base` y el escritorio | Ya vienen en la ISO: solo se comprueban | Instalar sin internet |
 | #28 | Modo seguro en la live | También en el sistema instalado, y automático en Kepler y donde el kernel no trae controlador | Evitar el primer arranque en negro |
 | #28 | En UEFI dibuja `simpledrm` | Dibuja Xorg con `fbdev` | El kernel de Void no le entrega la pantalla a `simpledrm` |
+| #28 | Lo elige la persona, o la etapa 1 según la gráfica | También se pone solo a los 20 segundos, si ningún controlador respondió | Hay gráficas con controlador que no funciona |
+| (no estaba) | Una pantalla negra, o una consola en inglés detrás de la animación | Qué pasó y qué hacer, en el idioma del sistema | Es el momento en que la persona no tiene a quién preguntarle |
+| Sección 11 | Cerrar Plymouth con `--retain-splash` | Sin esa opción, y desde la consola 7 | La imagen no quedaba, y la consola no se volvía a ver |
+| Sección 11 | 50 cuadros por segundo, con los PNG guardados en el repositorio | 25, y los dibuja la compilación del paquete | Se ve igual, y gasta casi la mitad en un equipo viejo |
+| Sección 13 | Si el tema no alcanza, un Plymouth más nuevo | El de Void | El tema pinta el fondo otra vez y queda entero con 6.12 |
 | #17 | Páginas gigantes en `madvise` con 4 GB o menos | No se toca | El kernel de Void ya viene así |
 | #61 | La configuración del escritorio, en `/etc/skel` | En `/etc/xdg/pulso` | Lo de `/etc/skel` no llega a las cuentas que ya existen |
 | 2.4 (notas de la fase 0) | `/boot` aparte con LUKS | Igual, pero necesita un parche en Calamares | Su diseño de particiones no distingue si hay cifrado |

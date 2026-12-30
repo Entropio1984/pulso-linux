@@ -1,0 +1,4 @@
+#!/bin/sh
+exec 2>&1
+/usr/libexec/pulso/aviso-escritorio
+exec chpst -b pulso-desktop-check pause

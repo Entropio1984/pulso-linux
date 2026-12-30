@@ -1,0 +1,40 @@
+#!/bin/sh
+# Explica en el idioma de LANG qué hacer en la consola de emergencia, que se
+# abre si el arranque se detiene por un disco. En un equipo viejo es de lo
+# más probable, y lo demás que dice ahí está en inglés.
+#
+#   aviso-emergencia montar DISCO   un disco no se pudo revisar o montar.
+#                                   DISCO es el del sistema
+#   aviso-emergencia falta          el disco del sistema no aparece
+#
+# La usan la etapa 1 (core-services, 00-pulso-consola.sh) y el initramfs,
+# que lleva los textos ya hechos (dracut, 91pulso-consola).
+#
+# "reboot -f" y "poweroff -f" porque a esa altura runit no atiende otra
+# forma. Y después de arreglar el disco del sistema hay que reiniciar: el
+# kernel sigue con lo que había leído antes.
+
+# shellcheck disable=SC2034 # la usa texto.sh
+TEXTOS=pulso-base
+# shellcheck source=../texto.sh
+. "${PULSO_TEXTO:-/usr/share/pulso/texto.sh}"
+
+titulo() { printf '\n\033[1m%s\033[0m\n\n' "$1"; }
+# El texto va siempre en la misma columna, sea cual sea la orden.
+orden() { printf '  %s\033[28G%s\n' "$1" "$2"; }
+
+case $1 in
+	montar)
+		titulo "$(_ 'El arranque se detuvo: un disco no se pudo revisar o montar.')"
+		printf '%s\n\n' "$(_ 'Arriba dice qué pasó. Escribe una de estas órdenes y pulsa Enter:')"
+		orden "fsck -y $2" "$(_ 'para arreglar el disco del sistema')"
+		orden "blkid" "$(_ 'para ver los nombres de los otros discos')"
+		orden "reboot -f" "$(_ 'para reiniciar, cuando esté arreglado')"
+		orden "exit" "$(_ 'para seguir sin arreglarlo')" ;;
+	falta)
+		titulo "$(_ 'El arranque se detuvo: no aparece el disco del sistema.')"
+		printf '%s\n\n' "$(_ 'Revisa que el disco, o la memoria USB, esté bien conectado. Si está cifrado,\nla clave pudo estar mal escrita. Escribe una de estas órdenes y pulsa Enter:')"
+		orden "reboot -f" "$(_ 'para reiniciar y probar otra vez')"
+		orden "poweroff -f" "$(_ 'para apagar el equipo')" ;;
+esac
+echo

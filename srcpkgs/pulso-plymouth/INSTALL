@@ -1,0 +1,14 @@
+# El tema se elige en un archivo de plymouth que cada persona puede cambiar
+# (es de sus conf_files: una actualización lo respeta). Si ya eligió uno,
+# queda ese. Entra en el arranque con el próximo initramfs.
+#
+# DeviceScale=1: en una pantalla de mucha densidad Plymouth agranda las
+# imágenes al doble, y este tema ya trae el logo para ellas.
+case "$ACTION" in
+post)
+	if ! grep -qs '^[[:space:]]*Theme[[:space:]]*=' etc/plymouth/plymouthd.conf; then
+		mkdir -p etc/plymouth
+		printf '[Daemon]\nTheme=pulso\nDeviceScale=1\n' > etc/plymouth/plymouthd.conf
+	fi
+	;;
+esac

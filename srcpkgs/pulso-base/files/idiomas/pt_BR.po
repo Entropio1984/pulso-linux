@@ -1,0 +1,92 @@
+# Textos de pulso-base en portugués.
+#
+# Los avisos de la consola se escriben con la letra del kernel: solo pueden
+# llevar letras de CP437 (ni "ã" ni "õ"), y renglones de menos de 80.
+msgid ""
+msgstr ""
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: libexec/aviso-escritorio
+msgid "El escritorio no pudo arrancar."
+msgstr "A área de trabalho falhou ao iniciar."
+
+#: libexec/aviso-escritorio
+msgid "El escritorio está tardando en aparecer."
+msgstr "A área de trabalho está demorando para aparecer."
+
+#: libexec/aviso-escritorio
+msgid ""
+"El modo gráfico seguro ya está puesto. Lo que falló quedó anotado en\n"
+"/var/log/Xorg.0.log y en la carpeta /var/log/lightdm."
+msgstr ""
+"O modo gráfico seguro já está ligado. O que falhou ficou anotado em\n"
+"/var/log/Xorg.0.log e na pasta /var/log/lightdm."
+
+#: libexec/aviso-escritorio
+msgid ""
+"Reinicia el equipo con Ctrl+Alt+Supr y elige el modo gráfico seguro en el\n"
+"menú de arranque."
+msgstr ""
+"Reinicie o computador com Ctrl+Alt+Del e escolha o modo gráfico seguro\n"
+"no menu de boot."
+
+#: libexec/aviso-escritorio
+msgid ""
+"Si sigue así dentro de un minuto, reinicia el equipo con Ctrl+Alt+Supr y\n"
+"elige el modo gráfico seguro en el menú de arranque."
+msgstr ""
+"Se continuar assim daqui a um minuto, reinicie o computador com\n"
+"Ctrl+Alt+Del e escolha o modo gráfico seguro no menu de boot."
+
+#: libexec/aviso-escritorio
+msgid "También puedes entrar aquí, sin escritorio, con tu usuario y tu contraseña."
+msgstr ""
+"Também dá para entrar aqui, sem área de trabalho, com seu usuário e sua\n"
+"senha."
+
+#: libexec/aviso-emergencia
+msgid "El arranque se detuvo: un disco no se pudo revisar o montar."
+msgstr "O boot parou: um disco falhou ao ser verificado ou montado."
+
+#: libexec/aviso-emergencia
+msgid "Arriba dice qué pasó. Escribe una de estas órdenes y pulsa Enter:"
+msgstr "Acima diz o que houve. Digite um destes comandos e tecle Enter:"
+
+#: libexec/aviso-emergencia
+msgid "para arreglar el disco del sistema"
+msgstr "para consertar o disco do sistema"
+
+#: libexec/aviso-emergencia
+msgid "para ver los nombres de los otros discos"
+msgstr "para ver os nomes dos outros discos"
+
+#: libexec/aviso-emergencia
+msgid "para reiniciar, cuando esté arreglado"
+msgstr "para reiniciar, depois do conserto"
+
+#: libexec/aviso-emergencia
+msgid "para seguir sin arreglarlo"
+msgstr "para seguir sem consertar"
+
+#: libexec/aviso-emergencia
+msgid "El arranque se detuvo: no aparece el disco del sistema."
+msgstr "O boot parou: o disco do sistema sumiu."
+
+#: libexec/aviso-emergencia
+msgid ""
+"Revisa que el disco, o la memoria USB, esté bien conectado. Si está cifrado,\n"
+"la clave pudo estar mal escrita. Escribe una de estas órdenes y pulsa Enter:"
+msgstr ""
+"Confira se o disco, ou o pendrive, está bem conectado. Se ele é cifrado, a\n"
+"senha pode ter sido digitada errada. Digite um destes comandos e tecle Enter:"
+
+#: libexec/aviso-emergencia
+msgid "para reiniciar y probar otra vez"
+msgstr "para reiniciar e tentar de novo"
+
+#: libexec/aviso-emergencia
+msgid "para apagar el equipo"
+msgstr "para desligar o computador"

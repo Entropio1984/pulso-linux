@@ -234,7 +234,9 @@ elegido: al final de la etapa 1 de runit**, en 8 de 8 arranques sin la
 consola a la vista y con ~1 s de negro antes de LightDM. Desde LightDM
 deja ~0,4 s de negro, pero en BIOS con 6.12 asomó `login:`. Con 6.12,
 Plymouth 22.02 pinta su fondo solo detrás de los dibujos: lo resuelve el
-tema de la fase 1 o un Plymouth más nuevo.
+tema de la fase 1 o un Plymouth más nuevo. (Lo resolvió el tema; y el
+cierre quedó en el mismo lugar, pero sin `--retain-splash`: plan, sección
+18.)
 
 ---
 

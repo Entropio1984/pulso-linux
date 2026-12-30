@@ -1,33 +1,35 @@
 #!/usr/bin/env python3
-"""Dibuja las imágenes del tema de Plymouth de prueba (fase 0, F0-16).
+"""Dibuja las imágenes de la pantalla de arranque de Pulso Linux.
 
-Lleva a capas de Plymouth la vista previa que Julián aprobó el 20-12-2026:
-el isotipo sin tocar, la luz que corre por la línea, el destello de la P
-con el aura de sus colores y la onda; y el pedido de la clave del disco
-(campo con candado y un punto por tecla, sin texto). Las cuentas son las
-de la vista previa (vista-previa.py y vista-previa-luks.py, en los
-archivos del proyecto), a 1080 líneas; el tema escala todo a la altura de
-la pantalla.
+La animación es la que Julián aprobó el 20-12-2026: el isotipo sin tocar,
+la luz que corre por la línea, el destello de la P con el aura de sus
+colores y la onda; y el pedido de la clave del disco (campo con candado y
+un punto por tecla, sin texto). Todo se dibuja para una pantalla de 1080
+líneas y pulso.script lo lleva a la altura de cada una.
 
 Plymouth pone cada imagen encima de lo que hay debajo; la vista previa, en
 cambio, suma luz. Para que den lo mismo, cada capa de luz se guarda con el
 alfa justo para que, puesta sobre lo que tiene debajo (el fondo, o el
-fondo con el logo), sume esa luz. La opacidad del sprite la escala.
+fondo con el logo), sume esa luz. La opacidad la escala.
+
+Cada imagen va recortada a lo que se ve. Plymouth las guarda enteras en la
+memoria y repinta todo su rectángulo, también lo transparente: recortadas
+ocupan la mitad y gastan mucho menos en un equipo viejo.
 
 Imágenes:
-- logo.png, destello.png, respiro.png: en el mismo lienzo, así se escalan
-  igual y quedan alineadas. destello: la línea entera y el logo más
-  claros; respiro: la línea mientras se espera la clave.
+- logo.png y logo-2x.png (esta, para pantallas de más de 1300 líneas).
+- destello.png: la línea entera encendida y el logo más claro.
+- respiro.png: la línea mientras se espera la clave.
 - luz-0.png ... luz-N.png: la luz que corre por la línea, un cuadro cada
-  1/25 s, en un lienzo propio.
+  1/25 s, cada uno con su lugar.
 - aura.png: el resplandor con los colores del logo y el halo, detrás del
   logo, a un cuarto del tamaño (es todo desenfoque).
-- onda.png: la onda elíptica, centrada en la P; el tema la agranda.
+- onda.png: la onda elíptica, a la mitad; el tema la agranda.
 - campo.png, campo-destello.png, punto.png, pop.png, cursor.png: el
   pedido de la clave.
 
-Además completa pulso-prueba.script (al lado de este archivo) con los
-valores que dependen del dibujo y lo deja en DESTINO.
+Además completa pulso.script (al lado de este archivo) con los valores que
+dependen del dibujo y lo deja en DESTINO.
 
 Uso: python3 -I generar.py ISOTIPO DESTINO
 """
@@ -49,13 +51,14 @@ PUNTO = np.array([230, 247, 255], np.float32)
 
 ANCHO_LOGO = 560          # a 1080 líneas; centro del logo al 45 % del alto
 MARGEN = 340              # espacio para el aura y la onda
-FPS_LUZ = 25
+FPS = 25                  # los tics de pulso.script
 CICLO = 3.0
 T_SALIDA, T_LLEGADA = 0.30, 1.45      # el pulso recorre la línea
 SUBIDA, BAJADA = 0.07, 0.38            # subida y caída del destello
 APAGADO = 0.55                         # la estela se apaga al llegar
 P_REL = (0.56, 0.46)                   # centro de la P, relativo al logo
 R_ONDA = 1.65                          # radio de onda.png (va de 1.2 a 2.1)
+VISIBLE = 2                            # alfa más bajo que se nota, de 255
 
 CAMPO_W, CAMPO_H, CAMPO_M = 440, 68, 40
 PUNTO_D, PUNTO_M = 13, 22
@@ -93,6 +96,15 @@ def desenfocar(mapa, radio):
     chico = img.resize((max(1, w // 4), max(1, h // 4)), Image.BILINEAR)
     chico = chico.filter(ImageFilter.GaussianBlur(radio / 4))
     return np.asarray(chico.resize((w, h), Image.BILINEAR)).astype(np.float32) / 255
+
+
+def logo_doble(ruta):
+    """El logo solo, al doble y recortado, y su esquina respecto del centro."""
+    logo, _ = cargar(ruta)
+    tam = (2 * ANCHO_LOGO, 2 * round(logo.height * ANCHO_LOGO / logo.width))
+    if logo.size != tam:
+        logo = logo.resize(tam, Image.LANCZOS)
+    return recortar(np.asarray(logo), (tam[0] / 2, tam[1] / 2), 2)
 
 
 def preparar(ruta):
@@ -145,32 +157,36 @@ def capa_sobre(debajo, objetivo):
     return np.dstack([np.clip(np.round(rgb), 0, 255), a8]).astype(np.uint8)
 
 
-def caja_alfa(rgba):
-    """(x0, y0, x1, y1) de lo que no es transparente, o None."""
-    ys, xs = np.nonzero(rgba[..., 3])
+def recortar(rgba, centro, escala=1):
+    """La capa sin los bordes que no se ven, y dónde queda su esquina
+    respecto del centro del logo, en puntos de una pantalla de 1080 líneas.
+    None si no se ve nada."""
+    ys, xs = np.nonzero(rgba[..., 3] >= VISIBLE)
     if len(xs) == 0:
         return None
-    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
-
-
-def unir(cajas):
-    cajas = [c for c in cajas if c]
-    return (min(c[0] for c in cajas), min(c[1] for c in cajas),
-            max(c[2] for c in cajas), max(c[3] for c in cajas))
+    x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+    return (np.ascontiguousarray(rgba[y0:y1, x0:x1]),
+            (x0 - centro[0]) / escala, (y0 - centro[1]) / escala)
 
 
 def guardar(rgba, ruta):
-    Image.fromarray(rgba, "RGBA").save(ruta)
+    """Guarda el PNG. Donde la imagen es casi transparente, el color se
+    redondea: puesta en pantalla cambia menos de medio punto de 255, y el
+    archivo pesa un quinto menos (va en el initramfs de cada kernel)."""
+    alfa = np.maximum(rgba[..., 3:4].astype(np.float32), 1)
+    paso = 2 ** np.floor(np.log2(np.clip(255 / alfa, 1, 128)))
+    color = np.floor(rgba[..., :3] / paso) * paso + np.where(paso > 1, paso / 2, 0)
+    color = np.where(rgba[..., 3:4] > 0, np.clip(color, 0, 255), 0).astype(np.uint8)
+    Image.fromarray(np.dstack([color, rgba[..., 3]]), "RGBA").save(ruta, optimize=True)
 
 
 def cuadros_luz(p):
-    """La estela en cada cuadro, de T_SALIDA - 0.05 a T_LLEGADA."""
+    """La estela en cada tic, desde el comienzo del ciclo hasta que llega a
+    la P."""
     x = np.arange(p["rw"], dtype=np.float32)
     cuadros = []
-    n = int(round((T_LLEGADA - (T_SALIDA - 0.05)) * FPS_LUZ))
-    for i in range(n + 1):
-        t = T_SALIDA - 0.05 + i / FPS_LUZ
-        avance = (t - T_SALIDA) / (T_LLEGADA - T_SALIDA)
+    for tic in range(int(T_LLEGADA * FPS) + 1):
+        avance = (tic / FPS - T_SALIDA) / (T_LLEGADA - T_SALIDA)
         cabeza = p["x_ini"] - 30 + (p["x_fin"] - p["x_ini"] + 40) * (
             0.15 * suave(avance) + 0.85 * np.clip(avance, 0, 1))
         d = cabeza - x
@@ -182,12 +198,21 @@ def cuadros_luz(p):
     return cuadros
 
 
+def luz_de_aura(p):
+    """La luz detrás del logo con el destello entero: el halo azul y cian y
+    el aura con los colores del logo."""
+    return (CIAN * 0.5 + AZUL * 0.5) * (p["halo"] * 0.30)[..., None] + p["aura"] * 1.25
+
+
 def capa_destello(p):
-    """Con el destello entero (f = 1): el logo un 22 % más claro y la línea
-    entera encendida. Va encima del logo."""
+    """Con el destello entero: el logo un 22 % más claro y la línea entera
+    encendida. Va encima del logo, con el aura detrás. El aura sube y baja
+    con el destello: a poco más de la mitad es como menos se aparta de la
+    vista previa a lo largo de la bajada."""
     a = p["alfa"][..., None]
-    objetivo = FONDO * (1 - a) + p["color"] * 1.22 * a + luz_de_linea(p["m"] * 0.85, np.zeros_like(p["m"]))
-    return capa_sobre(p["reposo"], objetivo)
+    detras = (FONDO + 0.6 * luz_de_aura(p)) * (1 - a)
+    objetivo = detras + p["color"] * 1.22 * a + luz_de_linea(p["m"] * 0.85, np.zeros_like(p["m"]))
+    return capa_sobre(detras + p["color"] * a, objetivo)
 
 
 def capa_respiro(p):
@@ -196,35 +221,29 @@ def capa_respiro(p):
     return capa_sobre(p["reposo"], p["reposo"] + luz)
 
 
+def reducir(suma, n):
+    """A un N-ésimo del tamaño, promediando."""
+    h, w = suma.shape[0] // n * n, suma.shape[1] // n * n
+    return suma[:h, :w].reshape(h // n, n, w // n, n, 3).mean(axis=(1, 3))
+
+
 def capa_aura(p):
-    """Detrás del logo, con el destello entero: el halo azul y cian y el
-    aura con los colores del logo. Devuelve la capa a un cuarto del
-    tamaño, centrada en el centro del logo."""
-    suma = (CIAN * 0.5 + AZUL * 0.5) * (p["halo"] * 0.30)[..., None] + p["aura"] * 1.25
-    caja = caja_alfa(capa_sobre(FONDO, FONDO + suma))
-    cx, cy = p["centro"]
-    # Simétrica alrededor del centro y múltiplo de 8, para reducirla a un
-    # cuarto sin correr el centro.
-    mx = int(math.ceil(max(cx - caja[0], caja[2] - cx) / 4) * 4)
-    my = int(math.ceil(max(cy - caja[1], caja[3] - cy) / 4) * 4)
-    x0, y0 = int(cx - mx), int(cy - my)
-    w, h = 2 * mx, 2 * my
-    if x0 < 0 or y0 < 0 or x0 + w > p["rw"] or y0 + h > p["rh"]:
-        sys.exit("generar.py: el aura no entra en el margen (MARGEN)")
-    chico = suma[y0:y0 + h, x0:x0 + w].reshape(h // 4, 4, w // 4, 4, 3).mean(axis=(1, 3))
+    """El aura, a un cuarto del tamaño. Va detrás del logo."""
+    chico = reducir(luz_de_aura(p), 4)
     return capa_sobre(np.broadcast_to(FONDO, chico.shape), FONDO + chico)
 
 
 def capa_onda(p):
-    """La onda con radio R_ONDA (en mitades del logo), centrada."""
+    """La onda con radio R_ONDA (en mitades del logo), centrada, a la mitad
+    del tamaño."""
     w, h = p["w"], p["h"]
-    mx = int(math.ceil((R_ONDA + 0.12) * 0.5 * w))
-    my = int(math.ceil((R_ONDA + 0.12) * 0.5 * h))
+    mx = int(math.ceil((R_ONDA + 0.08) * 0.25 * w)) * 2
+    my = int(math.ceil((R_ONDA + 0.08) * 0.25 * h)) * 2
     yy, xx = np.mgrid[0:2 * my, 0:2 * mx].astype(np.float32) + 0.5
     dist = np.sqrt(((xx - mx) / (0.5 * w)) ** 2 + ((yy - my) / (0.5 * h)) ** 2)
     onda = np.exp(-((dist - R_ONDA) / 0.03) ** 2) * 0.28
-    fondo = np.broadcast_to(FONDO, onda.shape + (3,))
-    return capa_sobre(fondo, fondo + CIAN * onda[..., None])
+    chico = reducir(CIAN * onda[..., None], 2)
+    return capa_sobre(np.broadcast_to(FONDO, chico.shape), FONDO + chico)
 
 
 def degradado_horizontal(w, h):
@@ -298,11 +317,11 @@ def puntos():
 
 
 def curva_destello():
-    """Opacidad del destello en cada tic (50 por segundo) del ciclo:
-    sube rápido, cae despacio y se apaga antes del ciclo siguiente."""
+    """Opacidad del destello en cada tic del ciclo: sube rápido, cae
+    despacio y se apaga antes del ciclo siguiente."""
     valores = []
-    for tic in range(int(CICLO * 50)):
-        t = tic / 50
+    for tic in range(int(CICLO * FPS)):
+        t = tic / FPS
         if t < T_LLEGADA:
             f = 0.0
         elif t < T_LLEGADA + SUBIDA:
@@ -310,7 +329,7 @@ def curva_destello():
         else:
             f = math.exp(-(t - T_LLEGADA - SUBIDA) / BAJADA)
         f *= 1 - float(suave((t - 2.3) / 0.4))
-        valores.append(round(f, 4))
+        valores.append(round(f, 3) if f >= 0.01 else 0)
     return valores
 
 
@@ -318,23 +337,29 @@ def main():
     ruta, destino = sys.argv[1], sys.argv[2]
     os.makedirs(destino, exist_ok=True)
     p = preparar(ruta)
-    cx, cy = p["centro"]
+    valores = []
 
-    # Lienzo común de logo, destello y respiro. El logo va tal cual.
+    def lugar(nombre, capa, archivo, escala=1, n=""):
+        """Guarda la capa y anota su lugar en el script."""
+        guardar(capa[0], os.path.join(destino, archivo))
+        valores.append("%s_X%s = %g; %s_Y%s = %g;" % (nombre, n, capa[1] / escala, nombre, n, capa[2] / escala))
+
     logo = np.dstack([np.round(p["color"]), np.round(p["alfa"] * 255)]).astype(np.uint8)
-    destello = capa_destello(p)
-    respiro = capa_respiro(p)
-    lx0, ly0, lx1, ly1 = unir([caja_alfa(logo), caja_alfa(destello), caja_alfa(respiro)])
-    for nombre, capa in (("logo", logo), ("destello", destello), ("respiro", respiro)):
-        guardar(np.ascontiguousarray(capa[ly0:ly1, lx0:lx1]), os.path.join(destino, nombre + ".png"))
+    lugar("LOGO", recortar(logo, p["centro"]), "logo.png")
+    lugar("DOBLE", logo_doble(ruta), "logo-2x.png")
+    lugar("DESTELLO", recortar(capa_destello(p), p["centro"]), "destello.png")
+    lugar("RESPIRO", recortar(capa_respiro(p), p["centro"]), "respiro.png")
+    lugar("AURA", recortar(capa_aura(p), (p["centro"][0] / 4, p["centro"][1] / 4), 0.25), "aura.png")
 
-    cuadros = cuadros_luz(p)
-    ux0, uy0, ux1, uy1 = unir([caja_alfa(c) for c in cuadros])
-    for i, c in enumerate(cuadros):
-        guardar(np.ascontiguousarray(c[uy0:uy1, ux0:ux1]), os.path.join(destino, f"luz-{i}.png"))
+    # Los primeros cuadros no tienen nada: la luz todavía no llegó a la línea.
+    luces = [recortar(c, p["centro"]) for c in cuadros_luz(p)]
+    primera = next(i for i, l in enumerate(luces) if l)
+    valores.append("LUZ_TIC = %d; CUADROS = %d;" % (primera, len(luces) - primera))
+    for i, l in enumerate(luces[primera:]):
+        lugar("LUZ", l, "luz-%d.png" % i, n="[%d]" % i)
 
-    guardar(capa_aura(p), os.path.join(destino, "aura.png"))
     guardar(capa_onda(p), os.path.join(destino, "onda.png"))
+    valores.append("P_X = %g; P_Y = %g; R_ONDA = %g;" % ((P_REL[0] - 0.5) * p["w"], (P_REL[1] - 0.5) * p["h"], R_ONDA))
     c, cd = campo()
     guardar(c, os.path.join(destino, "campo.png"))
     guardar(cd, os.path.join(destino, "campo-destello.png"))
@@ -345,30 +370,22 @@ def main():
     cursor[...] = [0, 212, 255, 230]
     guardar(cursor, os.path.join(destino, "cursor.png"))
 
-    # Los valores que el tema necesita, en el bloque marcado del script.
-    curva = curva_destello()
-    valores = [
-        "LIENZO_X = %g; LIENZO_Y = %g;" % (lx0 - cx, ly0 - cy),
-        "LUZ_X = %g; LUZ_Y = %g;" % (ux0 - cx, uy0 - cy),
-        "CUADROS = %d;" % len(cuadros),
-        "P_X = %g; P_Y = %g;" % ((P_REL[0] - 0.5) * p["w"], (P_REL[1] - 0.5) * p["h"]),
-        "R_ONDA = %g;" % R_ONDA,
-    ]
     # Todos los tics: un elemento sin valor no es 0 para Plymouth (es NAN).
-    sentencias = ["curva[%d] = %g;" % (i, v) for i, v in enumerate(curva)]
+    sentencias = ["curva[%d] = %g;" % (i, v) for i, v in enumerate(curva_destello())]
     valores += [" ".join(sentencias[i:i + 6]) for i in range(0, len(sentencias), 6)]
-    plantilla = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulso-prueba.script")
+    plantilla = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulso.script")
     with open(plantilla, encoding="utf-8") as f:
         texto = f.read()
     texto, n = re.subn(r"(# --- generar\.py: desde aquí[^\n]*\n).*?(# --- generar\.py: hasta aquí)",
                        lambda mo: mo.group(1) + "\n".join(valores) + "\n" + mo.group(2), texto, flags=re.S)
     if n != 1:
-        sys.exit("generar.py: no está el bloque marcado en pulso-prueba.script")
-    with open(os.path.join(destino, "pulso-prueba.script"), "w", encoding="utf-8") as f:
+        sys.exit("generar.py: no está el bloque marcado en pulso.script")
+    with open(os.path.join(destino, "pulso.script"), "w", encoding="utf-8") as f:
         f.write(texto)
-    total = sum(os.path.getsize(os.path.join(destino, a)) for a in os.listdir(destino))
-    print("generar.py: %d archivos, %d KiB; lienzo %dx%d, luz %dx%d x %d cuadros" % (
-        len(os.listdir(destino)), total // 1024, lx1 - lx0, ly1 - ly0, ux1 - ux0, uy1 - uy0, len(cuadros)))
+    archivos = [os.path.join(destino, a) for a in os.listdir(destino)]
+    abiertas = sum(w * h * 4 for w, h in (Image.open(a).size for a in archivos if a.endswith(".png")))
+    print("generar.py: %d archivos, %d KiB; abiertas, a 1080 líneas, %.1f MiB" % (
+        len(archivos), sum(map(os.path.getsize, archivos)) // 1024, abiertas / 1048576))
 
 
 if __name__ == "__main__":

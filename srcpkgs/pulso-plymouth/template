@@ -1,0 +1,30 @@
+# Template file for 'pulso-plymouth'
+#
+# La pantalla de arranque de Pulso: el tema con el pedido de la clave del
+# disco, y cómo se cierra al terminar de arrancar (Void trae Plymouth,
+# pero no lo cierra). Las imágenes las dibuja files/generar.py al armar el
+# paquete, desde el isotipo del kit de marca, que va sin cambios.
+pkgname=pulso-plymouth
+version=0.1.0
+revision=1
+hostmakedepends="python3-numpy python3-Pillow"
+depends="plymouth dracut kbd util-linux"
+short_desc="Pulso Linux boot screen"
+maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/Entropio1984/pulso-linux"
+
+do_build() {
+	python3 "${FILESDIR}/generar.py" "${FILESDIR}/isotipo.png" tema
+}
+
+do_install() {
+	vmkdir usr/share/plymouth/themes/pulso
+	vcopy "tema/*" usr/share/plymouth/themes/pulso
+	vinstall "${FILESDIR}/pulso.plymouth" 644 usr/share/plymouth/themes/pulso
+
+	vmkdir usr/lib/dracut/modules.d
+	vcopy "${FILESDIR}/dracut/46pulso-plymouth" usr/lib/dracut/modules.d
+	vinstall "${FILESDIR}/cerrar" 755 usr/libexec/pulso cerrar-plymouth
+	vinstall "${FILESDIR}/99-pulso-plymouth.sh" 644 etc/runit/core-services
+}

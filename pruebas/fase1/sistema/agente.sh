@@ -9,11 +9,19 @@
 #   TECLAS a-b                    que toque esas teclas juntas
 #   FIN                           no hay más; el equipo se apaga
 #
-# pulso.prueba=normal o seguro, en la línea del kernel, dice qué mirar.
+# pulso.prueba=CASO, en la línea del kernel, dice qué mirar:
+#
+#   normal            todo
+#   seguro            el modo gráfico seguro, pedido en el menú
+#   sin-controlador   ningún controlador maneja la gráfica
+#   sin-escritorio    Xorg no arranca nunca
+#   clave             otro disco cifrado, que pide su clave en la etapa 1
+#   emergencia        un disco que no se puede revisar
 S=/dev/ttyS1
 A=/usr/libexec/pulso-prueba
 AJUSTES=/etc/xdg/pulso/xfce4/xfconf/xfce-perchannel-xml
 CASO=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^pulso.prueba=//p')
+export SVDIR=/var/service
 
 decir() { echo "$*" > "$S"; }
 pasa() { decir "PASA $*"; }
@@ -82,6 +90,52 @@ entrar() {
 puede_suspender() {
 	dbus-send --system --print-reply --dest=org.freedesktop.login1 /org/freedesktop/login1 \
 		org.freedesktop.login1.Manager.CanSuspend 2>&1 | sed -n 's/.*string "\(.*\)"/\1/p'
+}
+
+# --- la consola 1 -----------------------------------------------------------------
+# Lo que está escrito en ella, un renglón por renglón. El kernel guarda de
+# cada letra su lugar en la tipografía de la consola, que sigue a CP437.
+consola() {
+	LC_ALL=C fold -b -w "$(stty size < /dev/tty1 | cut -d ' ' -f 2)" /dev/vcs1 |
+		iconv -f CP437 -t UTF-8 | sed 's/ *$//'
+}
+en_consola() { consola | grep -q "$1"; }
+# Es la que se ve, y no la tapa una imagen (KDGETMODE da 0 si es de texto).
+a_la_vista() {
+	[ "$(fgconsole)" = 1 ] || { echo "se ve la consola $(fgconsole)"; return 1; }
+	python3 -c 'import array, fcntl, sys
+modo = array.array("i", [1])
+with open("/dev/tty1") as consola:
+    fcntl.ioctl(consola, 0x4B3B, modo)
+sys.exit("la consola 1 está en modo gráfico" if modo[0] else 0)'
+}
+
+# Lo que pide algo en texto durante la etapa 1, con la animación delante.
+# Lo arranca etapa1.sh: a esa altura no hay servicios.
+etapa1() {
+	case $CASO in
+		clave) que="la pregunta por la clave de otro disco" texto="Enter passphrase" ;;
+		emergencia) que="la consola de emergencia" texto="starting emergency shell" ;;
+	esac
+	if ! esperar 90 en_consola "$texto"; then
+		falla "$que no apareció: $(consola | grep . | tail -n 5 | seguido)"
+		capturar "sin-$CASO"
+		return
+	fi
+	sleep 2
+	si "$que está a la vista" a_la_vista
+	capturar "$CASO"
+	if [ "$CASO" = clave ]; then
+		decir "ESCRIBIR otra"
+		si "la clave escrita abre el disco" esperar 30 test -e /dev/mapper/datos
+	else
+		si "con una explicación en español" en_consola '^El arranque se detuvo'
+		decir "ESCRIBIR uptime"
+		si "en ella se ve lo que se teclea" esperar 5 en_consola 'uptime$'
+		si "y obedece" esperar 5 en_consola 'load average'
+		capturar "$CASO-obedece"
+		decir "ESCRIBIR exit"
+	fi
 }
 
 # --- el sistema -----------------------------------------------------------------
@@ -249,9 +303,9 @@ sin_controladores() {
 	[ ! -e /dev/dri ] || { ls -l /dev/dri; return 1; }
 	! grep -E '^(bochs|nouveau|i915|amdgpu|radeon|simpledrm) ' /proc/modules
 }
-modo_seguro() {
+modo_seguro() { # MOTIVO
 	# shellcheck disable=SC1091 # se escribe en cada arranque
-	es "modo de video" "$(. /run/pulso/video; echo "$MODO por $MOTIVO")" "seguro por pedido"
+	es "modo de video" "$(. /run/pulso/video; echo "$MODO por $MOTIVO")" "seguro por $1"
 	si "ningún controlador de video" sin_controladores
 	es "quién dibuja" "$(sed -n 's/.*(II) \(VESA\|FBDEV\)(0): .*/\1/p' /var/log/Xorg.0.log | sort -u | seguido)" \
 		"$([ -d /sys/firmware/efi ] && echo "FBDEV " || echo "VESA ")"
@@ -266,15 +320,46 @@ pantalla_grande() {
 	[ "$WIDTH" -ge 1024 ] && [ "$HEIGHT" -ge 768 ]
 }
 
+# --- sin escritorio ---------------------------------------------------------------
+sin_escritorio() {
+	if ! esperar 150 en_consola '^El escritorio no pudo arrancar'; then
+		falla "el aviso no apareció: $(sv status pulso-desktop-check lightdm 2>&1 | seguido)$(consola | grep . | tail -n 5 | seguido)"
+		capturar sin-aviso
+		return
+	fi
+	pasa "aviso en la consola 1, a los $(encendido) s de arrancar el kernel"
+	sleep 2
+	si "el aviso está a la vista" a_la_vista
+	si "dice qué hacer" en_consola 'elige el modo gráfico seguro'
+	es "la pantalla de inicio deja de intentarlo" "$(sv status lightdm | cut -d : -f 1)" down
+	capturar aviso
+	decir "ESCRIBIR julia"
+	sleep 2
+	decir "ESCRIBIR clave"
+	si "se puede entrar debajo del aviso, sin escritorio" esperar 20 pgrep -x -u julia bash
+	capturar sin-escritorio
+}
+
 # ----------------------------------------------------------------------------------
+if [ "${1:-}" = etapa1 ]; then
+	etapa1
+	exit
+fi
 cat /usr/share/pulso/servicios/* > /tmp/servicios
 decir "INICIO $CASO, $(uname -r)"
-if pantalla_de_inicio; then
+if [ "$CASO" = sin-escritorio ]; then
+	sin_escritorio
+elif pantalla_de_inicio; then
 	pasa "pantalla de inicio de sesión, a los $(encendido) s de arrancar el kernel"
 	capturar inicio-de-sesion
-	[ "$CASO" != normal ] || sistema
-	[ "$CASO" != seguro ] || modo_seguro
-	if entrar; then
+	seguir=si
+	case $CASO in
+		normal) sistema ;;
+		seguro) modo_seguro pedido ;;
+		sin-controlador) modo_seguro sin-respuesta ;;
+		*) seguir= ;; # alcanza con que el arranque llegue hasta aquí
+	esac
+	if [ -n "$seguir" ] && entrar; then
 		pasa "entró a XFCE con la clave"
 		dato "con el escritorio abierto se usan $(free -m | awk '/^Mem:/ { print $3 " MiB de " $2 }')"
 		capturar escritorio

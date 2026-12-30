@@ -1,0 +1,92 @@
+# Textos de pulso-base en inglés.
+#
+# Los avisos de la consola se escriben con la letra del kernel: solo pueden
+# llevar letras de CP437, y renglones de menos de 80.
+msgid ""
+msgstr ""
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: libexec/aviso-escritorio
+msgid "El escritorio no pudo arrancar."
+msgstr "The desktop could not start."
+
+#: libexec/aviso-escritorio
+msgid "El escritorio está tardando en aparecer."
+msgstr "The desktop is taking a while to appear."
+
+#: libexec/aviso-escritorio
+msgid ""
+"El modo gráfico seguro ya está puesto. Lo que falló quedó anotado en\n"
+"/var/log/Xorg.0.log y en la carpeta /var/log/lightdm."
+msgstr ""
+"Safe graphics mode is already on. What went wrong is recorded in\n"
+"/var/log/Xorg.0.log and in the /var/log/lightdm folder."
+
+#: libexec/aviso-escritorio
+msgid ""
+"Reinicia el equipo con Ctrl+Alt+Supr y elige el modo gráfico seguro en el\n"
+"menú de arranque."
+msgstr ""
+"Restart the computer with Ctrl+Alt+Del and choose safe graphics mode in\n"
+"the boot menu."
+
+#: libexec/aviso-escritorio
+msgid ""
+"Si sigue así dentro de un minuto, reinicia el equipo con Ctrl+Alt+Supr y\n"
+"elige el modo gráfico seguro en el menú de arranque."
+msgstr ""
+"If nothing changes in a minute, restart the computer with Ctrl+Alt+Del\n"
+"and choose safe graphics mode in the boot menu."
+
+#: libexec/aviso-escritorio
+msgid "También puedes entrar aquí, sin escritorio, con tu usuario y tu contraseña."
+msgstr ""
+"You can also log in here, without a desktop, with your user name and\n"
+"password."
+
+#: libexec/aviso-emergencia
+msgid "El arranque se detuvo: un disco no se pudo revisar o montar."
+msgstr "Startup stopped: a disk could not be checked or mounted."
+
+#: libexec/aviso-emergencia
+msgid "Arriba dice qué pasó. Escribe una de estas órdenes y pulsa Enter:"
+msgstr "The lines above say what happened. Type one of these and press Enter:"
+
+#: libexec/aviso-emergencia
+msgid "para arreglar el disco del sistema"
+msgstr "to repair the system disk"
+
+#: libexec/aviso-emergencia
+msgid "para ver los nombres de los otros discos"
+msgstr "to see the names of the other disks"
+
+#: libexec/aviso-emergencia
+msgid "para reiniciar, cuando esté arreglado"
+msgstr "to restart, once it is repaired"
+
+#: libexec/aviso-emergencia
+msgid "para seguir sin arreglarlo"
+msgstr "to carry on without repairing it"
+
+#: libexec/aviso-emergencia
+msgid "El arranque se detuvo: no aparece el disco del sistema."
+msgstr "Startup stopped: the system disk was not found."
+
+#: libexec/aviso-emergencia
+msgid ""
+"Revisa que el disco, o la memoria USB, esté bien conectado. Si está cifrado,\n"
+"la clave pudo estar mal escrita. Escribe una de estas órdenes y pulsa Enter:"
+msgstr ""
+"Check that the disk, or the USB stick, is properly connected. If encrypted,\n"
+"the passphrase may have been wrong. Type one of these and press Enter:"
+
+#: libexec/aviso-emergencia
+msgid "para reiniciar y probar otra vez"
+msgstr "to restart and try again"
+
+#: libexec/aviso-emergencia
+msgid "para apagar el equipo"
+msgstr "to turn the computer off"

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Pulso
+Description=Pantalla de arranque de Pulso Linux, con el pedido de la clave del disco.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/pulso
+ScriptFile=/usr/share/plymouth/themes/pulso/pulso.script

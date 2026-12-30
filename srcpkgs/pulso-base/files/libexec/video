@@ -7,8 +7,11 @@
 #   seguro   sin controladores: Xorg dibuja en lo que dejó el firmware
 #            (UEFI, GRUB) o, si no dejó nada, con la BIOS de la tarjeta
 #
-# Manda pulso.video=normal o pulso.video=seguro en la línea del kernel. Si
-# no está, el modo es normal, con dos excepciones:
+# Uso: video [MODO MOTIVO]
+# Con un modo, va ese: lo usa aviso-escritorio si la gráfica no respondió.
+#
+# Si no, manda pulso.video=normal o pulso.video=seguro en la línea del
+# kernel. Y si tampoco está, el modo es normal, con dos excepciones:
 #  - la gráfica principal es una NVIDIA con la que nouveau no llega al
 #    escritorio. En un portátil con Intel o AMD manejando la pantalla y
 #    una NVIDIA aparte, nouveau carga: es el que sabe apagarla;
@@ -78,7 +81,11 @@ con_controlador() { # CARPETA EN /sys
 }
 
 # Dice modo y motivo.
-elegir() {
+elegir() { # [MODO MOTIVO]
+	if [ $# -eq 2 ]; then
+		echo "$1 $2"
+		return
+	fi
 	case $(parametro pulso.video) in
 		normal) echo normal pedido; return ;;
 		seguro) echo seguro pedido; return ;;
@@ -122,7 +129,7 @@ echo "# Modo normal: Xorg elige solo." > "$RUN/pulso/xorg.conf"
 echo "# Modo normal: LightDM espera a que la gráfica esté lista." > "$RUN/pulso/lightdm.conf"
 
 read -r modo motivo <<FIN
-$(elegir)
+$(elegir "$@")
 FIN
 printf 'MODO=%s\nMOTIVO=%s\n' "$modo" "$motivo" > "$RUN/pulso/video"
 

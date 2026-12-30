@@ -1,0 +1,5 @@
+#!/bin/sh
+# LightDM lo corre apenas abre Xorg, antes de la pantalla de inicio. Si
+# fallara, LightDM cerraría Xorg: por eso termina siempre bien.
+xsetroot -solid '#070B1A'
+exit 0

@@ -141,16 +141,17 @@ Con LUKS, el campo aparece enseguida, la clave entra y LightDM llega a
 los 14 a 16 s del encendido, con el tiempo de escribir la clave.
 
 **El tema de prueba ya es Pulso.** La última corrida usa la vista previa
-aprobada, llevada a capas que dibuja `generar.py` desde
-`marca/isotipo.png`: el isotipo fijo, la luz que corre por la línea (31
-cuadros), el destello con el aura de los colores del logo y la onda, y el
-campo de la clave (captura de arriba). Contra la vista previa, la luz
-que corre da igual píxel a píxel (diferencia media 0,02 sobre 255); el
-destello y la onda, casi igual. Pesa 1,6 MB, el initramfs pasa de
-28,3 MB a 29,0 MB, y `plymouthd` usa unos 28 MiB en el initramfs. Con
-Plymouth 24 y el renderizador X11 a 1920x1080, son unos 32 MiB más que
-el tema con solo la línea, casi todo por los cuadros de la luz: en la
-fase 1 hay que bajarlo (menos cuadros, más chicos, o la luz en partes).
+aprobada, llevada a capas que dibuja `generar.py` desde `isotipo.png`
+(los dos están hoy en `srcpkgs/pulso-plymouth/files/`): el isotipo fijo,
+la luz que corre por la línea (31 cuadros), el destello con el aura de
+los colores del logo y la onda, y el campo de la clave (captura de
+arriba). Contra la vista previa, la luz que corre da igual píxel a píxel
+(diferencia media 0,02 sobre 255); el destello y la onda, casi igual.
+Pesa 1,6 MB, el initramfs pasa de 28,3 MB a 29,0 MB, y `plymouthd` usa
+unos 28 MiB en el initramfs. Con Plymouth 24 y el renderizador X11 a
+1920x1080, son unos 32 MiB más que el tema con solo la línea, casi todo
+por los cuadros de la luz: en la fase 1 hay que bajarlo (menos cuadros,
+más chicos, o la luz en partes).
 
 **Cierre.** Se probaron las dos formas de las notas (2.5), cada una con
 los dos kernels y los dos firmwares, y se miró cuadro por cuadro qué hay
@@ -170,7 +171,8 @@ escribió nada cuando Plymouth se va, y la pantalla queda negra hasta que
 LightDM pinta. **Pulso cierra Plymouth al final de la etapa 1**, con un
 archivo en `/etc/runit/core-services/` como el de la prueba. El segundo
 de negro se mira en la fase 1, con el tema definitivo y en una máquina
-real.
+real. (Hecho el 30-12-2026: se cierra en el mismo momento, pero sin
+`--retain-splash`; plan, sección 18.)
 
 **El aviso: fondo a medias con el kernel 6.12.** Con `linux-lts` (6.12),
 Plymouth pinta su fondo solo detrás de los dibujos y el resto de la

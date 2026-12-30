@@ -172,4 +172,14 @@ else
 	pasa "el mismo paquete dos veces se rechaza"
 fi
 
+# --- la clave de verdad ----------------------------------------------------------
+# Con esa revisa las firmas "Publicar paquetes", y los equipos aceptan la que
+# trae pulso-base: tienen que ser la misma, y no puede haber otra.
+python3 "$RAIZ/repo/clave-plist.py" "$RAIZ/repo/pulso.pub.pem" "$T/clave-real" > "$T/huella"
+if diff -r "$T/clave-real" "$RAIZ/srcpkgs/pulso-base/files/claves"; then
+	pasa "pulso-base trae la clave pública del repositorio, y ninguna otra (huella y bits: $(cat "$T/huella"))"
+else
+	falla "la clave de pulso-base no es la de repo/pulso.pub.pem: se rehace con repo/clave-plist.py"
+fi
+
 terminar_prueba

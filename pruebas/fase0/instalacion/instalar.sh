@@ -4,15 +4,16 @@
 #
 # Cubre la parte de la instalación de F0-2 (Calamares completo y la
 # --post-copia), F0-3 (machine-id), F0-4 (resolv.conf devuelto), F0-5
-# (barra de avance), F0-6 (ganchos) y F0-11/F0-16 (lo que GRUB, dracut y
-# Plymouth dejan en el disco). Los arranques los prueba qemu-instalado.py,
-# fuera del contenedor.
+# (barra de avance), F0-6 (ganchos) y F0-11 (lo que GRUB y dracut dejan
+# en el disco). Los arranques los prueba qemu-instalado.py, fuera del
+# contenedor, y con ellos la animación (F1-9).
 #
 # Corre como root en el contenedor de Void, con /run/udev del anfitrión:
 #   VOID_DOCKER_EXTRA="-v /run/udev:/run/udev:ro" ci/en-void.sh \
 #     sh -c 'sh ci/preparar-void.sh bash && bash pruebas/fase0/instalacion/instalar.sh luks'
-# Necesita la ISO de la fase 0 en salida/iso y pulso-calamares en
-# salida/void-packages/hostdir/binpkgs (artefactos de los otros trabajos).
+# Necesita, de los otros trabajos: la ISO de la fase 0 en salida/iso,
+# pulso-calamares en salida/void-packages/hostdir/binpkgs y pulso-plymouth
+# en salida/paquetes.
 #
 # Uso: instalar.sh ext4|luks
 # Deja: salida/instalacion/disco.img (para QEMU), calamares.log,
@@ -122,16 +123,17 @@ EOF
 
 # --- Lo que la --post-copia de prueba copia al destino ---------------------------
 rm -rf "$P"
-mkdir -p "$P/xbps.d" "$P/plymouth/pulso-prueba" "$P/dkms" "$P/dracut"
+mkdir -p "$P/xbps.d" "$P/repo" "$P/dkms" "$P/dracut"
 cp "$I"/destino/*.sh "$I/destino/agente-run" "$I/destino/pulso-grub-install-prueba" "$P/"
 cp -R "$I/destino/dkms/pulso-prueba-1.0" "$P/dkms/"
 cp -R "$I/destino/dracut/99pulsoprueba" "$P/dracut/"
 cp /etc/xbps.d/*.conf "$P/xbps.d/"
-# El tema de Plymouth con el isotipo (generar.py escribe también el .script).
-python3 -I "$I/plymouth/generar.py" "$RAIZ/marca/isotipo.png" "$P/plymouth/pulso-prueba" ||
-	falla "no se pudieron dibujar las imágenes del tema de Plymouth"
-cp "$I/plymouth/pulso-prueba.plymouth" "$P/plymouth/pulso-prueba/"
-dato "tema de Plymouth: $(du -sk "$P/plymouth/pulso-prueba" | cut -f1) KiB en $(find "$P/plymouth/pulso-prueba" -type f | wc -l) archivos"
+# La pantalla de arranque, como paquete: todavía no está publicada.
+if ! { find "$RAIZ/salida/paquetes" -name 'pulso-plymouth-*.xbps' -exec cp {} "$P/repo/" \; &&
+	xbps-rindex -a "$P"/repo/*.xbps; }; then
+	falla "falta el paquete pulso-plymouth en salida/paquetes"
+	terminar_prueba
+fi
 chmod 755 "$I/post-copia-anfitrion.sh"
 
 # --- Pantalla virtual y capturas -----------------------------------------------
