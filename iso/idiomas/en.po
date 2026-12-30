@@ -1,0 +1,59 @@
+# Menú de arranque de la ISO, en inglés.
+msgid ""
+msgstr ""
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: menu.sh
+msgid "Cargando Pulso Linux..."
+msgstr "Loading Pulso Linux..."
+
+#: menu.sh
+msgid "Pulso Linux, modo gráfico seguro"
+msgstr "Pulso Linux, safe graphics mode"
+
+#: menu.sh
+msgid "Pulso Linux, copiado a la memoria"
+msgstr "Pulso Linux, copied to memory"
+
+#: menu.sh
+msgid "Otras opciones"
+msgstr "Other options"
+
+#: menu.sh
+msgid "Comprobar la memoria USB"
+msgstr "Check the USB drive"
+
+#: menu.sh
+msgid "Leyendo todo lo grabado. Puede tardar varios minutos."
+msgstr "Reading everything on it. This can take several minutes."
+
+#: menu.sh
+msgid "Está bien grabada."
+msgstr "It was written correctly."
+
+#: menu.sh
+msgid "Está mal grabada: graba la ISO otra vez, mejor en otra memoria."
+msgstr "It is damaged: write the ISO again, preferably to another USB drive."
+
+#: menu.sh
+msgid "Pulsa Enter para volver al menú."
+msgstr "Press Enter to return to the menu."
+
+#: menu.sh
+msgid "Probar la memoria RAM (Memtest86+)"
+msgstr "Test the RAM (Memtest86+)"
+
+#: menu.sh
+msgid "Configuración del equipo (UEFI)"
+msgstr "Computer setup (UEFI)"
+
+#: menu.sh
+msgid "Reiniciar"
+msgstr "Restart"
+
+#: menu.sh
+msgid "Apagar"
+msgstr "Shut down"

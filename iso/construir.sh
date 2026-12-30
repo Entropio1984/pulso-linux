@@ -1,119 +1,110 @@
 #!/bin/bash
-# Construye la ISO de prueba de la fase 0 con void-mklive (F0-1, F0-15).
-# Corre como root dentro del contenedor de Void (ci/en-void.sh), ya
-# preparado con:
-#   sh ci/preparar-void.sh bash git kmod xz lzo dosfstools e2fsprogs \
-#      squashfs-tools zstd python3 util-linux dracut
+# Construye la ISO Ligera: instala el sistema en una carpeta, lo deja como
+# tiene que arrancar en vivo y se lo pasa a armar.sh.
 #
-# Diferencias con la ISO que se publicará:
-# - Lleva la consola serie (console=ttyS0) para que la CI pueda entrar a
-#   la live en QEMU y revisar qué arrancó.
-# - Todavía no lleva paquetes de Pulso (pulso-base, Calamares...): mide
-#   el tamaño con sus dependencias y prueba que void-mklive sirve.
+# No usa void-mklive, como la ISO de la fase 0: de lo que hace, casi todo lo
+# trae ya pulso-live, y lo demás (el menú, la imagen ext3 adentro de la
+# SquashFS, el usuario puesto en la imagen) había que cambiarlo.
+#
+# Corre como root en el contenedor de Void (ci/en-void.sh), preparado con
+#   sh ci/preparar-void.sh bash util-linux python3 squashfs-tools xorriso \
+#      mtools dosfstools grub memtest86+
+#
+# Uso: construir.sh CARPETA
+#      (con los .xbps que compiló la CI, en cualquier subcarpeta)
+# Deja en salida/iso la ISO con su sha256, y en salida/informe-iso lo que
+# lee medir.py.
 set -euo pipefail
 
 RAIZ=$(cd "$(dirname "$0")/.." && pwd)
-# shellcheck source=../config.env
-. "$RAIZ/config.env"
-
+# shellcheck source=../ci/raiz.sh
+. "$RAIZ/ci/raiz.sh"
 SALIDA=$RAIZ/salida/iso
-export INFORME=$RAIZ/salida/informe-iso
+INFORME=$RAIZ/salida/informe-iso
+ISO=$SALIDA/pulso-ligera-x86_64.iso
 mkdir -p "$SALIDA" "$INFORME"
-ISO=$SALIDA/pulso-fase0-x86_64.iso
 
-MK=/tmp/void-mklive
-if [ ! -d "$MK" ]; then
-	git clone -q https://github.com/void-linux/void-mklive "$MK"
-fi
-git -C "$MK" checkout -q "$VOID_MKLIVE_REV"
-echo "void-mklive en $(git -C "$MK" rev-parse HEAD)" | tee "$INFORME/void-mklive.rev"
+M=$(mktemp -d)
+trap 'raiz_desmontar "$M" 2> /dev/null || true' EXIT
+raiz_preparar "$M" "$1"
+mapfile -t PROGRAMAS < <(sed 's/#.*//' "$RAIZ/iso/ligera.txt" | tr -s ' \t' '\n' | sed '/^$/d')
+# Calamares no se nombra: entra como dependencia de pulso-live, y se va con él.
+raiz_instalar "$M" base-system pulso-desktop-xfce pulso-live "${PROGRAMAS[@]}"
 
-mapfile -t PAQUETES < <(sed -e 's/#.*//' "$RAIZ/iso/paquetes-ligera.txt" | tr -s ' \t' '\n' | sed '/^$/d')
-echo "${#PAQUETES[@]} paquetes pedidos"
-
-# Lo que se copia sobre la raíz de la live.
-INCLUIR=$(mktemp -d)
-cp -a "$RAIZ/iso/incluir/." "$INCLUIR/"
-# PipeWire con enlaces, como lo hará pulso-base (plan, 2.2): un solo
-# arranque de pipewire levanta wireplumber y el servidor de PulseAudio.
-mkdir -p "$INCLUIR/etc/xdg/autostart" "$INCLUIR/etc/pipewire/pipewire.conf.d" "$INCLUIR/etc/alsa/conf.d"
-ln -sf /usr/share/applications/pipewire.desktop "$INCLUIR/etc/xdg/autostart/"
-ln -sf /usr/share/examples/wireplumber/10-wireplumber.conf "$INCLUIR/etc/pipewire/pipewire.conf.d/"
-ln -sf /usr/share/examples/pipewire/20-pipewire-pulse.conf "$INCLUIR/etc/pipewire/pipewire.conf.d/"
-ln -sf /usr/share/alsa/alsa.conf.d/50-pipewire.conf "$INCLUIR/etc/alsa/conf.d/"
-ln -sf /usr/share/alsa/alsa.conf.d/99-pipewire-default.conf "$INCLUIR/etc/alsa/conf.d/"
-# Sesión de LightDM con inicio automático (lo configura el dracut de
-# void-mklive a partir de este archivo).
-mkdir -p "$INCLUIR/etc/lightdm"
-echo xfce > "$INCLUIR/etc/lightdm/.session"
-# void-mklive copia dueño y permisos: sin esto, /etc de la live queda del
-# usuario de la CI y con los permisos de mktemp.
-chown -R root:root "$INCLUIR"
-find "$INCLUIR" -type d -exec chmod 755 {} +
-
-SERVICIOS="dbus elogind polkitd lightdm NetworkManager chronyd zramen earlyoom socklog-unix nanoklogd"
-
-cd "$MK"
-inicio=$(date +%s)
-XBPS_INSTALL_CMD="$RAIZ/ci/xbps-install-reintento.sh" ./mklive.sh \
-	-a x86_64 \
-	-r "$VOID_ESPEJO/current" \
-	-k la-latin1 \
-	-l es_ES.UTF-8 \
-	-s zstd \
-	-i zstd \
-	-T "Pulso Linux (fase 0)" \
-	-C "console=tty0 console=ttyS0,115200" \
-	-p "${PAQUETES[*]}" \
-	-S "$SERVICIOS" \
-	-I "$INCLUIR" \
-	-x "$RAIZ/iso/analizar-rootfs.sh" \
-	-o "$ISO"
-echo "$(( $(date +%s) - inicio ))" > "$INFORME/segundos-mklive.txt"
-
-# Tamaños: la ISO, la SquashFS que lleva y la raíz sin comprimir. La
-# SquashFS de void-mklive guarda una imagen ext3 (LiveOS/rootfs.img); se
-# monta todo de solo lectura y se recomprime la misma raíz con zstd (lo
-# que usa la ISO, nivel 15 por defecto) y con xz, para comparar.
-stat -c %s "$ISO" > "$INFORME/tamano-iso.txt"
-m_iso=$(mktemp -d); m_sq=$(mktemp -d); m_raiz=$(mktemp -d)
-mount -o loop,ro "$ISO" "$m_iso"
-mount -o loop,ro "$m_iso/LiveOS/squashfs.img" "$m_sq"
-mount -o loop,ro "$m_sq/LiveOS/rootfs.img" "$m_raiz"
-stat -c %s "$m_iso/LiveOS/squashfs.img" > "$INFORME/tamano-squashfs.txt"
-# El initrd tal como lo hace void-mklive (se compara en medir.py con los
-# que midió analizar-rootfs.sh).
-stat -c %s "$m_iso/boot/initrd" > "$INFORME/tamano-initrd-iso.txt"
-lsinitrd "$m_iso/boot/initrd" > "$INFORME/initrd-iso-lista.txt" 2>&1 || true
-ls -la "$m_iso" "$m_iso/boot" "$m_iso/LiveOS" > "$INFORME/iso-contenido.txt" 2>&1 || true
-cp "$m_iso/boot/grub/grub_void.cfg" "$INFORME/" 2>/dev/null || true
-du -sb "$m_raiz" | cut -f1 > "$INFORME/tamano-rootfs.txt"
-du -xsm "$m_raiz"/usr/* "$m_raiz"/var "$m_raiz"/etc "$m_raiz"/boot 2>/dev/null \
-	| sort -rn | sed "s|$m_raiz||" > "$INFORME/du-raiz.txt"
-du -xsm "$m_raiz"/usr/lib/firmware/* 2>/dev/null \
-	| sort -rn | sed "s|$m_raiz||" > "$INFORME/du-firmware.txt"
-: > "$INFORME/compresores.txt"
-for comp in zstd xz; do
-	t0=$(date +%s)
-	mksquashfs "$m_raiz" "/tmp/medir-$comp.sqfs" -comp "$comp" -no-progress -quiet >/dev/null
-	echo "$comp $(stat -c %s "/tmp/medir-$comp.sqfs") $(( $(date +%s) - t0 ))" >> "$INFORME/compresores.txt"
-	rm -f "/tmp/medir-$comp.sqfs"
+# --- Lo que no trae ningún paquete -----------------------------------------------
+echo pulso > "$M/etc/hostname"
+printf '127.0.1.1\t\tpulso\n' >> "$M/etc/hosts"
+# Los idiomas del menú. El instalador hace el que se elija.
+sed -E -i 's/^#((es_CO|es_ES|en_US|pt_BR)\.UTF-8)/\1/' "$M/etc/default/libc-locales"
+chroot "$M" xbps-reconfigure -f glibc-locales > /dev/null
+# La cuenta root queda cerrada, en la live y en el equipo instalado.
+chroot "$M" passwd -l root > /dev/null
+cat "$M"/usr/share/pulso/servicios/* | while read -r s; do
+	ln -s "/etc/sv/$s" "$M/etc/runit/runsvdir/default/"
 done
-cat "$INFORME/compresores.txt"
-umount "$m_raiz" "$m_sq" "$m_iso"
-sha256sum "$ISO" | tee "$ISO.sha256"
+# Cada arranque y cada equipo instalado hacen su machine-id. Con el de la
+# imagen, todos serían el mismo.
+rm -f "$M/etc/machine-id" "$M/var/lib/dbus/machine-id"
+mkdir -p "$M/var/lib/dbus"
+ln -s /etc/machine-id "$M/var/lib/dbus/machine-id"
 
-python3 -I "$RAIZ/iso/medir.py" \
-	--informe "$INFORME" \
-	--paquetes "$RAIZ/iso/paquetes-ligera.txt" \
-	--limite "$LIGERA_LIMITE" \
-	> "$INFORME/resumen.md"
-cat "$INFORME/resumen.md"
-
-# Los artefactos no siempre se pueden bajar: lo que miran las notas de la
-# fase 0 (1.1, 1.4) también va al registro del trabajo.
-for f in boot-grub.txt grupos.txt servicios.txt xbps.d.txt du-raiz.txt iso-contenido.txt; do
-	echo "::group::$f"
-	cat "$INFORME/$f" 2>/dev/null || echo "(no está)"
-	echo "::endgroup::"
+# --- El initramfs de la live -------------------------------------------------------
+# Con el kernel principal. El de respaldo solo se instala.
+SERIE=$(xbps-query -r "$M" -x linux | sed -nE 's/^linux([0-9]+\.[0-9]+)[^0-9.].*/\1/p')
+K=$(basename "$M/usr/lib/modules/$SERIE".*)
+echo "kernel de la ISO: $K; todos:" "$M"/usr/lib/modules/*
+# -N, porque tiene que servir para cualquier equipo. Sin lo que la live no
+# usa para arrancar: red, discos cifrados y RAID. Y sin los controladores de
+# video con más firmware, que cargan apenas arranca el sistema: hasta
+# entonces la pantalla es la que dejó el menú. Los de Intel y las Radeon
+# anteriores a 2015 pesan poco y son los de casi todos los equipos viejos.
+OMITIR="i18n hwdb network network-manager network-legacy connman kernel-network-modules
+ qemu-net crypt crypt-loop crypt-gpg dmraid lvm mdraid multipath iscsi nbd nfs cifs fcoe nvmf resume"
+chroot "$M" dracut --quiet --force --no-hostonly --add pulso-live \
+	--omit "${OMITIR//$'\n'/}" --omit-drivers "nouveau amdgpu xe" \
+	/boot/initrd-live "$K" 2>&1 | tee "$INFORME/dracut.txt"
+chroot "$M" lsinitrd /boot/initrd-live > "$INFORME/initrd-lista.txt" 2>&1 || true
+mv "$M/boot/initrd-live" "$INFORME/initrd"
+cp "$M/boot/vmlinuz-$K" "$INFORME/vmlinuz"
+for f in dmsquash-live-root pulso-avance themes/pulso/pulso.plymouth emergencia/falta.pt_BR; do
+	grep -q "$f" "$INFORME/initrd-lista.txt" || { echo "Al initramfs de la ISO le falta $f" >&2; exit 1; }
 done
+# Los del equipo los hace el instalador, con lo que tenga ese equipo.
+rm -f "$M"/boot/initramfs-*
+
+# --- Lo que mide medir.py ------------------------------------------------------------
+cp "$M"/var/db/xbps/pkgdb-*.plist "$INFORME/"
+# Lo que se irá con pulso-live al terminar de instalar.
+xbps-remove -n -R -r "$M" pulso-live < /dev/null > "$INFORME/se-va.txt"
+# Cuánto agregaría LXQt, que entra en la fase 4 (#62).
+raiz_costo "$M" lxqt nm-tray lximage-qt lxqt-archiver > "$INFORME/agregaria-LXQt.txt" || true
+
+# --- Limpieza --------------------------------------------------------------------------
+raiz_desmontar "$M"
+trap - EXIT
+# El índice de los repositorios se baja de nuevo antes de instalar algo.
+rm -rf "$M"/var/db/xbps/http* "${M:?}"/{tmp,run}/* "$M/var/cache/xbps"
+echo "::group::Lo que deja la instalación fuera de los paquetes"
+find "$M"/{boot,root,home,var/log,var/tmp,var/cache} -xdev | sed "s|^$M||" || true
+echo "::endgroup::"
+
+# --- La ISO ------------------------------------------------------------------------------
+# Memtest86+ va solo en la ISO: sale del contenedor. Trae un archivo para
+# BIOS y otro para UEFI.
+PRUEBA_RAM=$(mktemp -d)
+xbps-query -f memtest86+ | tee "$INFORME/memtest86+.txt"
+cp "$(sed -n '/\.efi$/{p;q}' "$INFORME/memtest86+.txt")" "$PRUEBA_RAM/memtest.efi"
+cp "$(sed -nE '/\.efi$/d; /\.bin$|^\/boot\//{p;q}' "$INFORME/memtest86+.txt")" "$PRUEBA_RAM/memtest.bin"
+GRUB=$M/usr/lib/grub MEMTEST=$PRUEBA_RAM \
+	bash "$RAIZ/iso/armar.sh" "$M" "$INFORME/vmlinuz" "$INFORME/initrd" "$ISO"
+(cd "$SALIDA" && sha256sum "${ISO##*/}" | tee "${ISO##*/}.sha256")
+
+{
+	echo "iso $(stat -c %s "$ISO")"
+	echo "squashfs $(xorriso -indev "$ISO" -lsl /LiveOS/squashfs.img 2> /dev/null | awk '{ print $5 }')"
+	echo "vmlinuz $(stat -c %s "$INFORME/vmlinuz")"
+	echo "initrd $(stat -c %s "$INFORME/initrd")"
+	echo "raiz $(du -sb "$M" | cut -f1)"
+} > "$INFORME/tamanos.txt"
+du -xsm "$M"/usr/lib/firmware/* | sort -rn | sed "s|$M/usr/lib/firmware/||" > "$INFORME/firmware.txt"
+rm "$INFORME/vmlinuz" "$INFORME/initrd"
