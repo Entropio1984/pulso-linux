@@ -10,7 +10,7 @@ estado real de Void Linux y contra el código de Lázaro Linux.
   `alpine-desktop-setup` (PR #57), `lazaro-nubes`. El repositorio
   `pulso-linux` estaba vacío el 17-12-2026; la fase 0 empezó el
   19-12-2026 (PR 1).
-- **Estado:** fase 0 cerrada (29-12-2026); fase 1 en marcha. Revisión 3.9 (30-12-2026): **lo que cambió al escribir `pulso-base` y XFCE** (sección 17). Revisión 3.8 (29-12-2026): **notas de la fase 1** (sección 16). Revisión 3.7 (29-12-2026): **el 470 exige `modeset=1` desde Linux 6.12, y NVIDIA y la vuelta sola pasan en la GT 740 real** (sección 15). Revisión 3.6 (23-12-2026): **la GT 740 real y la ISO que envejece** (sección 14). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
+- **Estado:** fase 0 cerrada (29-12-2026); fase 1 en marcha. Revisión 3.10 (30-12-2026): **la pantalla de arranque definitiva y qué se ve si algo falla** (sección 18). Revisión 3.9 (30-12-2026): **lo que cambió al escribir `pulso-base` y XFCE** (sección 17). Revisión 3.8 (29-12-2026): **notas de la fase 1** (sección 16). Revisión 3.7 (29-12-2026): **el 470 exige `modeset=1` desde Linux 6.12, y NVIDIA y la vuelta sola pasan en la GT 740 real** (sección 15). Revisión 3.6 (23-12-2026): **la GT 740 real y la ISO que envejece** (sección 14). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
 
 ---
 
@@ -538,16 +538,17 @@ de Pulso (GIF de 3 s, en `/mnt/project-files/pulso/marca/plymouth-base.gif`).
   y 3 y sus `core-services`) lo mencionan. Pulso tiene que cerrarlo
   antes del gestor de sesión, como `plymouth-salir` de Lázaro: cerrar,
   volver a la consola del gestor con `chvt` y esperar `CanGraphical=yes`
-  en el asiento. En runit no existe "antes de `lightdm`": la fase 0
-  decide entre cerrarlo al final de la etapa 1 con `--retain-splash` o
-  desde el servicio del gestor de sesión.
+  en el asiento. En runit no existe "antes de `lightdm`": **[corregido en
+  rev. 3.10]** se cierra al final de la etapa 1, desde la consola 7 y sin
+  `--retain-splash` (sección 18).
 - **LUKS** (versión 1): con Plymouth en pie, dracut pide la contraseña a
   través de él (`plymouth ask-for-password`). Un tema `script` tiene que
   dibujar ese pedido (`Plymouth.SetDisplayPasswordFunction`); si no, la
   clave se escribe a ciegas. El tema de Lázaro no lo dibuja porque
   Lázaro no cifra discos.
-- Sin Plymouth en el modo gráfico seguro ni en la consola serie
-  (`plymouth.ignore-serial-consoles`, como Lázaro).
+- Sin Plymouth en la consola serie (`plymouth.ignore-serial-consoles`,
+  como Lázaro). En el modo gráfico seguro se ve solo con UEFI: en BIOS el
+  kernel no tiene dónde dibujarlo (rev. 3.10).
 - Kepler: **[corregido en rev. 3.7]** `nvidia470` trae
   `nvidia-drm.modeset=1` de fábrica, pero la 470 no tiene `fbdev`: en el
   initramfs Plymouth usa el framebuffer del firmware o de GRUB. Falta
@@ -572,14 +573,16 @@ de Pulso (GIF de 3 s, en `/mnt/project-files/pulso/marca/plymouth-base.gif`).
 - **Cómo se pinta:** Plymouth pinta el fondo `#070B1A` liso a cualquier
   resolución. Encima van el logo fijo, los cuadros de la línea (solo la
   línea, transparentes) y un resplandor que se enciende con la
-  opacidad, a 50 cuadros por segundo. Dos tamaños: normal y 2x para
-  pantallas de alta densidad. Presupuesto: 1,5 MiB como máximo.
+  opacidad, a 25 cuadros por segundo (rev. 3.10: con 50 se ve igual y un
+  equipo viejo gasta casi el doble). El logo va en dos tamaños: normal y
+  2x para pantallas de alta densidad. Presupuesto: 1,5 MiB como máximo.
 - **Contraseña de LUKS:** un candado y puntos, sin texto que traducir.
   La clave se escribe con la distribución de teclado del initramfs: la
   prueba usa `la-latin1`.
 - Los cuadros salen de un script del repositorio (como
-  `plymouth/generar-pulso.py` de Lázaro) y los PNG se guardan en el
-  repositorio: compilar la ISO no necesita Pillow.
+  `plymouth/generar-pulso.py` de Lázaro). **[corregido en rev. 3.10]** Los
+  PNG no se guardan en el repositorio: los dibuja la compilación del
+  paquete `pulso-plymouth`, y la ISO lo instala ya hecho.
 
 ## 12. Revisión 3.4: resultados de la primera parte de la fase 0 (20-12-2026)
 
@@ -636,15 +639,17 @@ con un aviso). Lo que cambia en el plan:
   levante, D-Bus lanza una copia y la de runit queda reintentando cada
   segundo para siempre.
 - **Sección 11 y notas 2.5, cierre de Plymouth:** al final de la etapa 1
-  de runit (`plymouth quit --retain-splash`), con un archivo en
-  `/etc/runit/core-services/`. Cerrarlo desde LightDM deja menos negro
-  (0,4 s contra 1 s) pero en BIOS con 6.12 asomó la consola de texto.
+  de runit, con un archivo en `/etc/runit/core-services/`. Cerrarlo desde
+  LightDM deja menos negro (0,4 s contra 1 s) pero en BIOS con 6.12 asomó
+  la consola de texto. **[corregido en rev. 3.10]** Sin `--retain-splash`,
+  que fue lo que se usó aquí.
 - **Fase 1, tema `pulso`:** con el kernel 6.12, Plymouth 22.02 pinta su
   fondo solo detrás de los dibujos. El tema tiene que repintar todo el
   fondo; si no alcanza, Plymouth más nuevo en el repositorio de Pulso.
   El tema de prueba con el isotipo (la vista previa aprobada) pesa
   1,6 MB y usa unos 30 MiB más de memoria que uno sin cuadros: la fase 1
-  baja los cuadros de la luz.
+  baja los cuadros de la luz. **[hecho en rev. 3.10]** Alcanzó con el
+  tema, sin un Plymouth más nuevo (sección 18).
 - **Notas 1.1, Calamares:** `localeGenPath: /etc/default/libc-locales`,
   `guessLayout: false`, `entropy-files: []`, la secuencia termina en la
   pantalla `finished` con `restartNowCommand` sin `systemctl`, y
@@ -784,3 +789,24 @@ El detalle está en las secciones 3 y 4 de
 - **Aspecto:** dos paquetes propios, `pulso-artwork` y
   `pulso-icon-theme`. El tema se genera del que ya traen GTK 3 y GTK 4,
   con los colores de la marca.
+
+## 18. Revisión 3.10: la pantalla de arranque y qué se ve si algo falla (30-12-2026)
+
+El detalle está en la sección 4 de
+[notas-fase-1.md](notas-fase-1.md).
+
+- **Sección 11, el tema:** queda en un paquete, `pulso-plymouth`, con la
+  animación aprobada. Pesa 1,4 MiB y usa 20 MiB de memoria donde el de la
+  fase 0 usaba 28. El fondo queda entero con 6.12 y 6.18, con el Plymouth
+  de Void.
+- **Secciones 11 y 13, el cierre:** sin `--retain-splash`. Con esa opción
+  la imagen no quedaba en pantalla, y si LightDM fallaba la consola de
+  texto no se volvía a ver. Ahora se cierra desde la consola 7, pintada
+  del color de la marca, y de ahí sale la pantalla de inicio.
+- **#28, modo gráfico seguro:** se pone solo, a los 20 segundos, si el
+  kernel tiene un controlador para la gráfica pero ninguno respondió.
+- **Si el escritorio no llega en un minuto,** la consola dice qué pasa y
+  qué hacer, en el idioma del sistema. Lo mismo si un disco no se puede
+  montar o no aparece: antes, esa consola quedaba detrás de la animación.
+- **Fase 1, instalador:** el menú del sistema instalado lleva una entrada
+  "modo gráfico seguro", porque ese aviso manda a elegirla.
