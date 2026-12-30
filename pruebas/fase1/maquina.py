@@ -86,42 +86,51 @@ def _conectar(ruta):
 
 
 class Serie:
-    """Un puerto serie de QEMU por un socket UNIX, con registro completo."""
+    """Un puerto serie de QEMU por un socket UNIX, con registro completo.
+
+    Un hilo lo lee todo el tiempo, aunque nadie espere nada. El firmware UEFI
+    usa este puerto como una consola más: si nadie lo lee, a las trescientas
+    letras QEMU deja de recibir, y el firmware espera un segundo por cada una
+    que siga. Con Ventoy, eso era más de un minuto en negro antes del menú."""
 
     def __init__(self, ruta, registro):
         self.s = _conectar(ruta)
-        self.s.settimeout(1.0)
         self.buf = ""
+        self.cerrado = False
+        self.llego = threading.Condition()
+        self.log = open(registro, "w", encoding="utf-8", errors="replace")
+        threading.Thread(target=self._leer, daemon=True).start()
+
+    def _leer(self):
         # Llega de a pocos bytes: una letra con acento puede venir partida en
         # dos lecturas.
-        self.decodificar = codecs.getincrementaldecoder("utf-8")(errors="replace").decode
-        self.log = open(registro, "w", encoding="utf-8", errors="replace")
-
-    def leer(self):
-        try:
-            datos = self.s.recv(65536)
-        except socket.timeout:
-            return False
-        if not datos:
-            raise EOFError("QEMU cerró la consola serie")
-        texto = self.decodificar(datos)
-        self.log.write(texto)
-        self.log.flush()
-        self.buf += texto
-        return True
+        decodificar = codecs.getincrementaldecoder("utf-8")(errors="replace").decode
+        while not self.cerrado:
+            try:
+                datos = self.s.recv(65536)
+            except OSError:
+                datos = b""
+            with self.llego:
+                texto = decodificar(datos)
+                self.log.write(texto)
+                self.log.flush()
+                self.buf += texto
+                self.cerrado = not datos
+                self.llego.notify_all()
 
     def esperar(self, patron, segundos):
         """Espera una expresión regular; devuelve el texto hasta ella."""
         limite = time.time() + segundos
         rx = re.compile(patron)
-        while time.time() < limite:
-            m = rx.search(self.buf)
-            if m:
-                antes = self.buf[:m.end()]
-                self.buf = self.buf[m.end():]
-                return antes
-            self.leer()
-        return None
+        with self.llego:
+            while not (m := rx.search(self.buf)):
+                if self.cerrado:
+                    raise EOFError("QEMU cerró la consola serie")
+                if time.time() >= limite:
+                    return None
+                self.llego.wait(limite - time.time())
+            antes, self.buf = self.buf[:m.end()], self.buf[m.end():]
+            return antes
 
     def escribir(self, texto):
         self.s.sendall(texto.encode())
@@ -129,7 +138,8 @@ class Serie:
     def comando(self, orden, segundos=60):
         """Corre una orden en el shell de root y devuelve su salida."""
         marca = f"PULSO{int(time.time() * 1000) % 100000000}"
-        self.buf = ""
+        with self.llego:
+            self.buf = ""
         # Las comillas hacen que el eco de la orden no contenga la marca
         # tal como la imprime el shell.
         self.escribir(f'echo "{marca}""A"; {orden}; echo "{marca}""Z"\n')

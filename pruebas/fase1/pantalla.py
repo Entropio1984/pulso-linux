@@ -163,18 +163,12 @@ class Cuadros:
         return "; ".join(f"{n} {a:.1f}-{b:.1f}" for n, a, b in partes)
 
     def hoja(self, ruta, fin):
-        """Los cuadros que importan, juntos en una imagen: el primero de la
-        animación, los tres últimos y, de ahí hasta FIN, el primero y el
-        último de cada tramo."""
+        """Los cuadros que importan, juntos en una imagen: desde que empieza la
+        animación hasta FIN, el primero y el último de cada tramo."""
         clases = self.clases()
-        indices, desde = [], 0
-        if self.animacion():
-            primero, ultimo = self.animacion()
-            indices, desde = [primero, ultimo - 2, ultimo - 1, ultimo], ultimo + 1
-        for i in range(desde, min(fin + 2, len(clases))):
-            if i in (0, len(clases) - 1) or clases[i] != clases[i - 1] or clases[i] != clases[i + 1]:
-                indices.append(i)
-        indices = sorted(set(i for i in indices if i >= 0))[-16:]
+        desde = self.animacion()[0] if self.animacion() else 0
+        indices = [i for i in range(desde, min(fin + 2, len(clases)))
+                   if i in (desde, len(clases) - 1) or clases[i] != clases[i - 1] or clases[i] != clases[i + 1]][-16:]
         if not indices:
             return
         columnas = 4
