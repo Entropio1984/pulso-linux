@@ -4,8 +4,8 @@ Acompañan a [plan-pulso-linux.md](plan-pulso-linux.md) (revisión 3.8).
 Dicen qué va en cada parte de la fase 1, qué se comprobó antes de
 escribir código, qué falta comprobar y con qué prueba se da por buena.
 
-- **Fecha:** 29-12-2026. Para revisión de Julián; el código empieza
-  después.
+- **Fecha:** 29-12-2026. Revisadas por Julián el mismo día: sus
+  recomendaciones y qué se hizo con cada una están en la sección 11.
 - **Origen:** la lista de la fase 1 del plan (sección 3) y lo que la
   fase 0 dejó pendiente.
 - **Verificado contra:** el código de xbps 0.60.7 (`b834536`),
@@ -76,6 +76,14 @@ revisión:
   de la pública del repositorio, firma en un contenedor sin red, sube los
   paquetes y, al final, el índice. Otro trabajo, sin claves, instala todo
   desde la dirección real en un Void limpio.
+- ✏️ **El índice se cambia sin borrarlo antes.** El nuevo se sube con otro
+  nombre; después el viejo pasa a llamarse `x86_64-repodata.anterior` y
+  el nuevo toma su lugar. Son dos cambios de nombre, sin ninguna subida
+  en el medio, y si algo falla vuelve el anterior.
+- ✏️ **Un repositorio por Release.** Una Release es una sola carpeta, y
+  xbps llama siempre `x86_64-repodata` al índice. En `repo` van todos los
+  paquetes de Pulso, también los `-32bit` y los de NVIDIA. Lo que no
+  pueda convivir ahí, como el futuro `performance`, va en otra Release.
 - **Una versión publicada no se toca.** Si cambia una plantilla y no su
   `revision`, la CI falla.
 - **Limpieza:** se guardan las tres últimas versiones de cada paquete.
@@ -99,6 +107,11 @@ revisión:
   xbps.
 - ✅ xbps sigue las redirecciones de GitHub y retoma una descarga
   cortada.
+- ✅ **Si el índice falta un momento, nada se rompe:** el equipo sigue con
+  el que ya tenía y actualiza lo demás.
+- ✅ **Los paquetes `-32bit`** son `x86_64` para xbps y tienen nombre
+  propio: se instalan desde el mismo índice que el resto. Solo sus
+  dependencias (glibc y X de 32 bits) piden el multilib de Void.
 - ✅ **`xbps-rindex -a` no avisa** si un paquete cambió sin subir su
   versión: lo salta y termina bien. Lo tiene que ver la CI.
 - ✅ **`xbps-rindex -c` borra del índice** lo que no esté en la carpeta:
@@ -111,9 +124,8 @@ revisión:
 
 ### Falta comprobar
 
-- 🔎 Reemplazar el índice de una Release: cuánto tiempo falta el archivo
-  entre borrar el viejo y poner el nuevo. Se prueba en una Release aparte
-  (`repo-pruebas`).
+- 🔎 Cuánto tiempo falta el índice entre los dos cambios de nombre, en
+  una Release de verdad. Se prueba en una aparte (`repo-pruebas`).
 
 ---
 
@@ -123,7 +135,7 @@ revisión:
 
 | Pieza | Cómo | Estado |
 |---|---|---|
-| Nombre del sistema (`/usr/lib/os-release`, `/etc/issue`) | El archivo es de `base-files`. `pulso-base` lo escribe al instalarse y un `noextract` evita que una actualización lo pise. `ID=pulso`, `ID_LIKE=void` | ✏️ ✅ |
+| Nombre del sistema (`/usr/lib/os-release`, `/etc/issue`) | El archivo es de `base-files`. `pulso-base` lo escribe al instalarse, y un `noextract` evita que una actualización lo pise y que `xbps-pkgdb -a` se queje de él. `ID=pulso`, `ID_LIKE=void` | ✏️ ✅ |
 | Repositorios y clave | `00-pulso.conf`, la clave, y los cuatro repositorios de Void | ✅ |
 | Recorte | `10-pulso-trim.conf`: ayuda, manuales, firmware de servidores (#14, #15) | ✅ |
 | Memoria | Servicios propios `pulso-zram` (`zstd`, 50 %) y `pulso-earlyoom`, que usan los programas de Void. Sus ajustes van en `/etc/pulso/` | ✏️ 📖 |
@@ -133,6 +145,7 @@ revisión:
 | Sonido | Los enlaces de PipeWire (2.2) | ✅ |
 | Discos | Regla de `udev` con BFQ para los mecánicos (#41) | 📖 |
 | Lista de servicios | Un solo archivo que leen la ISO, `--post-copia` y las pruebas | por escribir |
+| Dependencias | Lo que el sistema instalado necesita aunque Calamares también lo use: `cryptsetup`, `e2fsprogs`, `dosfstools`, `os-prober`. Si solo colgaran de `pulso-live` se irían con él, y un disco cifrado no abriría después del siguiente kernel | por escribir |
 
 ### Regla: ningún archivo de otro paquete ✏️ ✅
 
@@ -157,8 +170,12 @@ listas de archivos, porque xbps no alcanza.
   quitar una dependencia (✅ código 19).
 - **Aspecto:** fondo y pantalla de inicio del kit, icono de Pulso en el
   menú, tipografía Inter.
-- 🔎 Dónde se pone `XDG_CONFIG_DIRS` para que valga en toda la sesión.
-  LightDM abre XFCE con `/etc/lightdm/Xsession`, que es de Void.
+- ✏️ 📖 **`XDG_CONFIG_DIRS`** se pone en
+  `/etc/profile.d/50-pulso-xdg.sh`, que antepone `/etc/xdg/pulso` a lo
+  que haya. No toca `/etc/lightdm/Xsession`, que es de Void, y sirve
+  igual para `startx`, LXQt y Plasma. Falta ver, con el paquete de Void,
+  que esa sesión lea `/etc/profile`; si no lo hace, un script de sesión
+  de Pulso lo carga y después llama al de Void.
 
 ---
 
@@ -170,7 +187,10 @@ listas de archivos, porque xbps no alcanza.
   (Calamares, instalador de texto, lanzador, elección de la gráfica)
   cuelga de él. `--post-copia` lo quita con una orden y con él se van
   Calamares y las bibliotecas que nadie más usa. Queda poco que limpiar a
-  mano (#25b).
+  mano (#25b). Para que funcione, Calamares entra **solo** como
+  dependencia de `pulso-live`, nunca en la lista de paquetes de la ISO, y
+  los programas de la persona al revés: en la lista, marcados como
+  pedidos a mano. La CI compara lo que se quita con esa lista.
 - ✅ **Recortes de la fase 0:** initrd sin red ni nouveau (de 235 a 95
   MiB; se vuelve a medir con Plymouth), firmware de servidores fuera
   desde el primer paquete y sin LibreOffice.
@@ -221,13 +241,20 @@ listas de archivos, porque xbps no alcanza.
   no hay nada que bajar.
 - ✏️ **El modo gráfico seguro se hereda.** Si la live arrancó así, el
   sistema instalado también. Si no, el primer arranque de una GT 740
-  sería una pantalla negra.
+  sería una pantalla negra. La marca es una sola, `pulso.video=seguro` en
+  `/etc/default/grub`: la configuración de Xorg se arma en cada arranque
+  a partir de ella y no queda guardada en `/etc/X11`. En la fase 2,
+  `pulso-drivers` vuelve al modo normal con quitar esa palabra.
 - ✏️ **GRUB:** `GRUB_DEFAULT=saved` apuntando a la primera entrada, que
   es siempre el kernel más nuevo. Si quedara guardado el nombre de una
   versión, los kernels nuevos no se usarían nunca hasta que la fase 2
   traiga `60-pulso-kernel`.
-- **Windows al lado:** aparece en el menú de GRUB, y el reloj queda en
-  hora local (#65).
+- ✏️ **Windows al lado:** GRUB trae apagada la búsqueda de otros
+  sistemas, así que `--post-copia` pone `GRUB_DISABLE_OS_PROBER=false`, y
+  `os-prober` queda instalado para que Windows siga en el menú con cada
+  kernel nuevo. El destino monta `/run/udev`, como en la fase 0: sin eso,
+  `os-prober` no reconoce la partición EFI desde el `chroot` (📖). El
+  reloj pasa a hora local solo si se encontró un Windows (#65).
 - **Pasos 5, 6 y 8 del 2.3** (`pulso-hwprofile`, `pulso-drivers`,
   `pulso-postinstall`): son de la fase 2. `--post-copia` los llama solo
   si están.
@@ -251,8 +278,12 @@ no se probó nunca. Lo que dice su código:
 
 ### Falta comprobar
 
-- 🔎 LUKS2 en un equipo de 2 GiB: el cálculo de la clave puede pedir
-  hasta 1 GiB, con la live y Calamares abiertos.
+- 🔎 LUKS2 en un equipo de 2 GiB, **al crearlo y al abrirlo**. El cálculo
+  de la clave usa hasta 1 GiB de RAM de verdad (la zram no le sirve). Al
+  instalar compite con la live y Calamares; al encender lo hace el
+  initramfs, antes de que exista la zram. Si va justo se limita a 512
+  MiB. Calamares no deja pedirlo: `--post-copia` rehace la clave con
+  `cryptsetup luksConvertKey --pbkdf-memory`.
 - 🔎 El mismo parche en Calamares 3.4.3, que es la que compila la CI.
 
 ---
@@ -264,10 +295,10 @@ no se probó nunca. Lo que dice su código:
 | Paso | Qué hace | Por qué |
 |---|---|---|
 | 1 | `xbps-reconfigure -a` | ✅ Tras un corte de luz a mitad de una actualización, el siguiente `xbps-install -Su` **dice que todo está bien** (código 0) y deja paquetes sin configurar. Un kernel nuevo quedaría sin initramfs. Esta orden lo termina |
-| 2 | `xbps-install -S` | ✅ **Sin internet también termina en 0.** El actualizador lee las líneas `ERROR: [reposync]`; si no, diría "todo al día" sin conexión |
-| 3 | `xbps-install -u xbps`, si hay uno nuevo | 📖 Sin eso, `-Su` se niega |
+| 2 | `xbps-install -S` | ✅ **Sin internet también termina en 0.** El actualizador lee las líneas `ERROR: [reposync]`; si no, diría "todo al día" sin conexión. Si solo falla el repositorio de Pulso, reintenta tres veces, cada 5 segundos |
+| 3 | `xbps-install -uy xbps`, si hay uno nuevo | 📖 Sin eso, el paso 5 se niega |
 | 4 | Actualiza `pulso-fixes` y corre los arreglos de "antes" | #49 |
-| 5 | `xbps-install -Suy`, con la entrada cerrada | |
+| 5 | `xbps-install -uy`, con la entrada cerrada | ✅ Sin `-S`: toda la corrida usa el índice del paso 2. Si el espejo ya quitó un paquete de esa lista, xbps se detiene sin cambiar nada, y se vuelve al paso 2 una sola vez |
 | 6 | Instala los paquetes que pida un arreglo | ✏️ Cierra lo que quedó abierto en la sección 14 del plan: el sistema ya está entero, así que no es una actualización parcial, y todavía no se reinició |
 | 7 | Arreglos de "después" y Flatpak, si está | #49 |
 | 8 | Quita kernels viejos | ✏️ Ver abajo |
@@ -282,8 +313,12 @@ no se probó nunca. Lo que dice su código:
 - **La ventana** es la de `lazaro-actualizador`: lee un registro en vez
   de estar conectada al motor, así que cerrarla no corta nada. Dice con
   palabras qué pasó: sin internet, disco lleno u otro programa
-  instalando (✅ xbps escribe "package database locked, waiting..." y
-  espera).
+  instalando.
+- ✏️ ✅ **Otro xbps abierto.** xbps espera sin límite a que el otro
+  termine, y si el otro quedó colgado no termina nunca. El motor mira el
+  candado antes de empezar, dice qué programa lo tiene y espera hasta dos
+  minutos, con un botón para cancelar. Cancelar a xbps mientras espera no
+  cambia nada en el disco.
 - ✅ Si la persona cambió un archivo de configuración, xbps lo respeta y
   deja el nuevo al lado (`archivo.new-VERSIÓN`).
 
@@ -293,6 +328,10 @@ Port de `lazaro-arreglos` con las reglas de su `LEEME.md` y la línea
 `# Momento: antes|despues`. Desde la versión 0.1 rige la regla de
 `CLAUDE.md`: un cambio en la instalación que los equipos ya instalados
 necesitan va con su arreglo en el mismo PR.
+
+Como se actualiza antes que el resto (paso 4), es siempre un paquete
+`noarch` de scripts de `sh`, sin bibliotecas ni dependencias. Así nunca
+deja el sistema a medio actualizar. La CI falla si deja de cumplirse.
 
 ### La prueba de actualización
 
@@ -322,24 +361,27 @@ Las de la fase 0 siguen corriendo.
 | # | Parte | Prueba | Pasa si |
 |---|---|---|---|
 | F1-1 | 1 | Firma | con la clave puesta instala sin preguntar; con otra clave o con un paquete cambiado, se niega |
-| F1-2 | 1 | Publicación | todo se instala desde la dirección real; una versión repetida se rechaza; si la subida se corta, sigue sirviendo lo anterior |
-| F1-3 | 2 | `pulso-base` en un Void limpio | ningún archivo de otro paquete; `xbps-pkgdb -a` sin quejas; la marca sigue después de actualizar `base-files` |
+| F1-2 | 1 | Publicación | todo se instala desde la dirección real; una versión repetida se rechaza; si se corta la subida o el cambio de índice, sigue sirviendo lo anterior |
+| F1-3 | 2 | `pulso-base` en un Void limpio, con `base-files` ya instalado | ningún archivo de otro paquete; `xbps-pkgdb -a` sin quejas; la marca sigue después de actualizar `base-files` |
 | F1-4 | 2 | Sistema en marcha | zram, earlyoom, `sysctl`, sonido, registros y hora como dice la tabla; una tarea atrasada corre al encender |
 | F1-5 | 2 | XFCE | una cuenta nueva sale con los ajustes de Pulso; una mejora llega a otra que ya existía y respeta lo que cambió |
 | F1-6 | 3 | Tamaño | la ISO pesa menos de 2 GiB o la CI falla |
 | F1-7 | 3 | Arranque de la live | llega a XFCE con 2 GiB de RAM en BIOS y UEFI, y también desde Ventoy |
 | F1-8 | 3 | Modo gráfico seguro | llega a XFCE a 1024x768 o más, en BIOS y UEFI; una Kepler simulada lo elige sola |
 | F1-9 | 3 | Plymouth | fondo entero con los dos kernels, pedido de clave visible y menos memoria que el de la fase 0 (28 MiB) |
-| F1-10 | 4 | Instalación desde la ISO, con la pantalla de particiones real | ext4 y LUKS, en BIOS y UEFI, sin red y con 2 GiB de RAM |
-| F1-11 | 4 | Sistema instalado | sin restos de la live; servicios de la lista, ni uno más; arrancan los dos kernels; hereda el modo seguro |
-| F1-12 | 4 | Al lado de otro sistema | una partición con el arranque de Windows queda intacta y aparece en el menú |
+| F1-10 | 4 | Instalación desde la ISO, con la pantalla de particiones real | ext4 y LUKS, en BIOS y UEFI, sin red y con 2 GiB de RAM; el disco cifrado también abre con 2 GiB |
+| F1-11 | 4 | Sistema instalado | sin restos de la live y con todos los programas de la lista; servicios de la lista, ni uno más; arrancan los dos kernels; hereda el modo seguro |
+| F1-12 | 4 | Al lado de Windows, en BIOS y en UEFI | su partición queda intacta, aparece en el menú y el reloj pasa a hora local; sin Windows, el reloj queda en UTC |
 | F1-13 | 5 | Actualización | corre la secuencia entera, borra los kernels que sobran y vuelve a arrancar |
-| F1-14 | 5 | Problemas al actualizar | sin red, con el disco lleno, con otro xbps abierto o con un corte a la mitad: lo dice, y el segundo intento termina |
+| F1-14 | 5 | Problemas al actualizar | sin red, sin el índice de Pulso, con el disco lleno, con otro xbps abierto o con un corte a la mitad: lo dice, y el segundo intento termina |
 | F1-15 | 6 | Instalador de texto | sin escritorio, deja el mismo sistema que F1-10 |
 | F1-16 | 0.1 | ASUS K53SV | dibuja la Intel, y andan el wifi, el sonido, el panel táctil, el brillo, la batería, la suspensión (ida y vuelta) y la primera actualización |
 
 La F1-16 es una sola visita al equipo: la guía va en orden, y un programa
-junta los datos en un archivo para no depender de las fotos. Con la misma
+junta los datos en un archivo para no depender de las fotos. En la
+suspensión mira aparte a `nouveau`, que maneja la NVIDIA secundaria y es
+donde más se cuelgan estos portátiles al despertar; si pasa, se repite
+con `nouveau.runpm=0`, que no la apaga. Con la misma
 ISO, un arranque en la GT 740 confirma que el modo seguro se elige solo
 (F1-8): tiene que llegar al escritorio sin tocar el menú.
 
@@ -369,5 +411,27 @@ ISO, un arranque en la GT 740 confirma que el modo seguro se elige solo
 | #28 | Modo seguro en la live | También en el sistema instalado, y automático en Kepler | Evitar el primer arranque en negro |
 | 2.4 (notas de la fase 0) | `/boot` aparte con LUKS | Igual, pero necesita un parche en Calamares | Su diseño de particiones no distingue si hay cifrado |
 | #52 | `saved_entry` con el nombre de la versión | La primera entrada, hasta la fase 2 | Sin `60-pulso-kernel`, el kernel nuevo no se usaría |
-| #49 | Secuencia de 7 pasos | Termina primero lo que quedó a medias, reconoce la falta de internet e instala paquetes nuevos después de `-Su` | xbps termina en 0 en los dos primeros casos |
+| #49 | Secuencia de 7 pasos | Termina primero lo que quedó a medias, reconoce la falta de internet, usa un solo índice en toda la corrida e instala paquetes nuevos después de actualizar | xbps termina en 0 en los dos primeros casos |
 | #19 | Los kernels viejos, en la fase 3 | Lo mínimo, en el actualizador de la fase 1 | `/boot` se llena |
+| Arquitectura v3/v4, 2.2 | Un repositorio por carpeta (`current/`, `performance/`) | Un repositorio por Release (`repo`, `repo-performance`) | Una Release no tiene carpetas |
+
+---
+
+## 11. Recomendaciones de Julián (29-12-2026)
+
+Todas se aplicaron. Lo que se pudo probar con xbps ya está probado.
+
+| Recomendación | Qué se comprobó | Cómo queda |
+|---|---|---|
+| Una Release por repositorio | ✅ Un `-32bit` se instala desde el mismo índice | Todo en `repo`; solo `performance` irá aparte |
+| El hueco al reemplazar el índice | ✅ Sin índice, el equipo sigue con el que tenía | Se cambia de nombre en vez de borrar, con vuelta atrás, y el actualizador reintenta |
+| `xbps-pkgdb -a` y `os-release` | ✅ Con `base-files` ya instalado y sin el `noextract`, se queja. Con él no: xbps se salta esos archivos también al revisar | No hace falta reinstalar `base-files`. F1-3 lo repite con el de Void |
+| `pulso-fixes` sin dependencias | Ya era así en el plan (#49) | Ahora lo exige la CI |
+| `-uy` en lugar de `-Suy` | ✅ No vuelve a pedir el índice, aunque el servidor tenga uno más nuevo | Cambiado en el paso 5 |
+| La espera del candado | ✅ Se sabe qué programa lo tiene, y cancelar la espera no cambia nada | Dos minutos, aviso y botón |
+| Argon2id al arrancar con 2 GiB | 📖 Usa entre 64 MiB y 1 GiB de RAM de verdad | F1-10 prueba crear el disco y abrirlo; el límite de 512 MiB queda listo por si hace falta |
+| `os-prober` en el `chroot` | 📖 Necesita `/run/udev`, que ya se montaba | Encendido en GRUB, instalado siempre, F1-12 en BIOS y UEFI |
+| `XDG_CONFIG_DIRS` en `profile.d` | 📖 Falta verlo con el LightDM de Void | Cambiado, con una salida si esa sesión no lee `/etc/profile` |
+| Calamares solo dentro de `pulso-live` | ✅ Se va con él y no toca lo marcado a mano | Además, `cryptsetup` y otros tres pasan a `pulso-base`, para que no se vayan con Calamares |
+| `pulso.video=seguro` como única marca | | Nada fijo en `/etc/X11` |
+| nouveau al suspender el K53SV | | Se mira aparte en F1-16, con `nouveau.runpm=0` como segundo intento |

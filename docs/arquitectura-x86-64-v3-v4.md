@@ -138,7 +138,7 @@ funcionando con la genérica, sin tocar nada.
   justificada porque Void no puede compilarlo para kernels nuevos.
 - El nombre de la arquitectura en xbps va en el archivo del índice
   (`x86_64-repodata`), no en la ruta. Por eso el repositorio es **otra
-  carpeta** del servidor (sección 5), y los paquetes siguen siendo
+  Release** (sección 5), y los paquetes siguen siendo
   `x86_64` para xbps. La seguridad descansa en las reglas de 2.1, no en
   la ruta.
 - **Nunca se activa en la live ni desde Calamares.** En v1.x, solo a
@@ -257,11 +257,11 @@ FESCo **rechazó para Fedora 45** compilar todo para v3 por falta de datos.
 
 ### Qué dejar listo desde hoy (v1, sin costo)
 
-1. **Estructura del repositorio** decidida en la fase 1, con lugar para
-   más carpetas:
-   `…/pulso/current/` (principal: `pulso-base`, `pulso-tools`,
-   `pulso-calamares`, `nvidia470`…) y, más adelante,
-   `…/pulso/performance/`, con su propio archivo
+1. **Estructura del repositorio** decidida en la fase 1: **una Release de
+   GitHub por repositorio**, porque una Release no tiene carpetas y el
+   índice se llama siempre `x86_64-repodata`. `repo` es el principal
+   (`pulso-base`, `pulso-tools`, `pulso-calamares`, `nvidia470`…) y, más
+   adelante, `repo-performance`, con su propio archivo
    `/etc/xbps.d/10-pulso-performance.conf`.
 2. **Convención de nombres reservada:** `<paquete>-hwcaps-v3` y
    `<paquete>-hwcaps-v4`.
@@ -307,6 +307,6 @@ FESCo **rechazó para Fedora 45** compilar todo para v3 por falta de datos.
 | 8 | `build_options` por paquete | Mecanismo concreto: segundo paso de compilación, subpaquete `-hwcaps-v3`, y prueba en la CI de que la genérica no cambia. | Garantiza que la base universal no se contamina. |
 | 9 | Detección con `ld.so` | Ruta fija por la ABI (`/lib64/ld-linux-x86-64.so.2`), `__builtin_cpu_supports` para lanzadores, y nota de que Lázaro hoy usa `/proc/cpuinfo`. | Precisión de implementación. |
 | 10 | Política de medición | Agregados los datos de Fedora (−5 % a +10 %, rechazo para F45), la lista de lo que **no** es candidato y la de candidatas a medir, y el espacio en disco como medida. | Expectativas realistas desde el diseño. |
-| 11 | Repositorio "por arquitectura" (`…/repo/x86_64/`) | Carpetas `current/` y `performance/`; la arquitectura ya va en `x86_64-repodata`; nombres `-hwcaps-v3` reservados; hueco en `pulso-updater`. | En xbps la ruta no distingue arquitecturas. |
+| 11 | Repositorio "por arquitectura" (`…/repo/x86_64/`) | Dos Releases, `repo` y `repo-performance`; la arquitectura ya va en `x86_64-repodata`; nombres `-hwcaps-v3` reservados; hueco en `pulso-updater`. | En xbps la ruta no distingue arquitecturas. |
 | 12 | Pruebas de v1.x | QEMU con `-cpu Haswell`, `Nehalem` y `qemu64` en CI (AVX2 emulado desde QEMU 7.2); AVX-512 no se emula; los ejecutores de GitHub no sirven para v4; prueba de `-hwcaps` desfasado. | Pruebas concretas y posibles con lo que ya hay. |
 | 13 | (no estaba) | Activación solo a pedido en `pulso-tuning`, con deshacer; nunca en la live ni en Calamares. | Reversible y sin riesgo para la instalación. |
