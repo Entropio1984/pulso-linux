@@ -1,0 +1,39 @@
+# La marca de Pulso Linux en el instalador. Las imágenes que ya están en el
+# escritorio no se repiten aquí.
+---
+componentName: pulso
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 1000px,680px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+
+strings:
+    productName: "Pulso Linux"
+    shortProductName: "Pulso"
+    version: ""
+    shortVersion: ""
+    versionedName: "Pulso Linux"
+    shortVersionedName: "Pulso"
+    bootloaderEntryName: "Pulso"
+    productUrl: "https://github.com/Entropio1984/pulso-linux"
+    supportUrl: "https://github.com/Entropio1984/pulso-linux/issues"
+    knownIssuesUrl: "https://github.com/Entropio1984/pulso-linux/issues"
+    releaseNotesUrl: "https://github.com/Entropio1984/pulso-linux/releases"
+
+images:
+    productIcon: "/usr/share/icons/hicolor/128x128/apps/pulso-linux.png"
+    productLogo: "/usr/share/icons/hicolor/256x256/places/start-here-pulso.png"
+    productBanner: "bienvenida.jpg"
+
+style:
+    SidebarBackground: "#0b1022"
+    SidebarText: "#c3cbe6"
+    SidebarTextCurrent: "#ffffff"
+    SidebarBackgroundCurrent: "#2563eb"
+
+slideshow: "show.qml"
+slideshowAPI: 2

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Install Pulso Linux
+Name[es]=Instalar Pulso Linux
+Name[pt]=Instalar o Pulso Linux
+Comment=Install Pulso Linux on this computer
+Comment[es]=Instala Pulso Linux en este equipo
+Comment[pt]=Instala o Pulso Linux neste computador
+Exec=pulso-install
+Icon=pulso-linux
+Categories=System;
+StartupNotify=true

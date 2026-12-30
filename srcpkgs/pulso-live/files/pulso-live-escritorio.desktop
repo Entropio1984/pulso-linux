@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Pulso Linux
+Exec=/usr/libexec/pulso-live/escritorio
+NoDisplay=true

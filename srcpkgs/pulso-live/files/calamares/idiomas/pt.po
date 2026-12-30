@@ -1,0 +1,93 @@
+# Los textos que Pulso agrega o cambia en Calamares, en portugués.
+msgid ""
+msgstr ""
+"Language: pt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Qt-Contexts: true\n"
+
+msgctxt "FinishedPage|@info"
+msgid "<h1>All done.</h1><br/>%1 has been installed on your computer.<br/>You may now restart into your new system, or continue using the %2 Live environment."
+msgstr "<h1>Pronto.</h1><br/>O %1 já está instalado neste computador.<br/><br/>Ao reiniciar, retire o pendrive quando a tela apagar, para que o computador inicie pelo disco. Se preferir continuar testando o %2 pelo pendrive, você pode reiniciar mais tarde."
+
+msgctxt "PartitionViewStep|"
+msgid "It cannot be installed like this"
+msgstr "Não é possível instalar assim"
+
+msgctxt "PartitionViewStep|"
+msgid "The boot menu cannot read an encrypted partition. Create another one, of 1024 MiB with the ext4 filesystem and without encryption, and mount it on <strong>/boot</strong>."
+msgstr "O menu de inicialização não consegue ler uma partição criptografada. Crie outra, de 1024 MiB, com o sistema de arquivos ext4 e sem criptografia, e monte-a em <strong>/boot</strong>."
+
+msgctxt "PartitionViewStep|"
+msgid "This computer starts with UEFI. Mount the EFI partition of the storage device on <strong>%1</strong>. If there is none, create it: 300 MiB, with the FAT32 filesystem and the <strong>%2</strong> flag."
+msgstr "Este computador inicia com UEFI. Monte a partição EFI do disco em <strong>%1</strong>. Se não houver nenhuma, crie-a: de 300 MiB, com o sistema de arquivos FAT32 e o marcador <strong>%2</strong>."
+
+msgctxt "PartitionViewStep|"
+msgid "This computer starts with a BIOS, and the storage device has a GPT partition table. To start from it, create an unformatted partition of 8 MiB with the <strong>%1</strong> flag."
+msgstr "Este computador inicia com BIOS, e o disco tem uma tabela de partições GPT. Para iniciar por ele, crie uma partição sem formato de 8 MiB com o marcador <strong>%1</strong>."
+
+msgctxt "ChoicePage|"
+msgid "This storage device starts with UEFI, but the installer was started in BIOS mode, and the boot menu would not work. Restart the computer and, in its own list of devices to start from, choose the USB drive on the line that says UEFI."
+msgstr "Este disco inicia com UEFI, mas o instalador foi aberto em modo BIOS, e o menu de inicialização não funcionaria. Reinicie o computador e, na própria lista de dispositivos de inicialização dele, escolha o pendrive na linha que diz UEFI."
+
+msgctxt "ChoicePage|"
+msgid "This storage device can hold %1 primary partitions at most, and this choice would leave it with %2."
+msgstr "Este disco comporta no máximo %1 partições primárias, e com esta opção teria %2."
+
+msgctxt "ChoicePage|"
+msgid "Without encryption, the system needs one partition less."
+msgstr "Sem criptografia, o sistema precisa de uma partição a menos."
+
+msgctxt "ChoicePage|"
+msgid "Windows is paused, not shut down, and changing the size of its partition (%1) now could damage it. Start Windows, hold down the Shift key while you choose Shut down, and then open this installer again."
+msgstr "O Windows está em pausa, não desligado, e mudar agora o tamanho da partição dele (%1) poderia danificá-lo. Inicie o Windows, mantenha pressionada a tecla Shift enquanto escolhe Desligar e abra este instalador de novo."
+
+msgctxt "ChoicePage|"
+msgid "<strong>Select a partition to shrink, then drag the bottom bar to resize</strong>"
+msgstr "<strong>Escolha a partição a reduzir. Depois, na barra de baixo, arraste a linha do meio para dividir o espaço</strong>"
+
+msgctxt "ChoicePage|"
+msgid "You can also replace a partition, or erase the storage device."
+msgstr "Você também pode substituir uma partição ou apagar o disco."
+
+# Lo que en la traducción de Calamares está roto: perdió un %N o una etiqueta.
+msgctxt "Config|@label, %1 is keyboard model, as in Apple Magic Keyboard"
+msgid "Keyboard model has been set to %1."
+msgstr "O modelo de teclado foi definido como %1."
+
+msgctxt "Config|@action"
+msgid "Set timezone to %1."
+msgstr "O fuso horário será %1."
+
+msgctxt "show|"
+msgid "Performance for everyone"
+msgstr "Desempenho para todos"
+
+msgctxt "show|"
+msgid "Pulso Linux takes care of the memory and the disk of your computer, so that it responds quickly even if it is not new."
+msgstr "O Pulso Linux cuida da memória e do disco do seu computador, para que ele responda rápido mesmo não sendo novo."
+
+msgctxt "show|"
+msgid "Ready to use"
+msgstr "Pronto para usar"
+
+msgctxt "show|"
+msgid "Browse the web, open PDF documents and watch videos: all of that is already installed."
+msgstr "Navegar na internet, abrir documentos PDF e assistir a vídeos: tudo isso já vem instalado."
+
+msgctxt "show|"
+msgid "If the screen does not look right"
+msgstr "Se a tela não aparecer direito"
+
+msgctxt "show|"
+msgid "When you turn on the computer, choose the safe graphics mode in the menu. It works with almost any graphics card."
+msgstr "Ao ligar o computador, escolha o modo gráfico seguro no menu. Ele funciona com quase qualquer placa de vídeo."
+
+msgctxt "show|"
+msgid "When it finishes"
+msgstr "Ao terminar"
+
+msgctxt "show|"
+msgid "When the computer restarts, remove the USB drive so that it starts from the disk."
+msgstr "Quando o computador reiniciar, retire o pendrive para que ele inicie pelo disco."

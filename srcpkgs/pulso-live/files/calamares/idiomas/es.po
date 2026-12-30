@@ -1,0 +1,111 @@
+# Los textos que Pulso agrega o cambia en Calamares, en español. "msgctxt" es
+# la pantalla: con lconvert (Qt) salen de aquí los .qm de la marca.
+# Los demás idiomas de Calamares los muestran en inglés.
+msgid ""
+msgstr ""
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Qt-Contexts: true\n"
+
+msgctxt "FinishedPage|@info"
+msgid "<h1>All done.</h1><br/>%1 has been installed on your computer.<br/>You may now restart into your new system, or continue using the %2 Live environment."
+msgstr "<h1>Listo.</h1><br/>%1 ya está instalado en este equipo.<br/><br/>Al reiniciar, saca la memoria USB cuando la pantalla se apague, para que arranque desde el disco. Si prefieres seguir probando %2 desde la memoria USB, puedes reiniciar más tarde."
+
+msgctxt "PartitionViewStep|"
+msgid "It cannot be installed like this"
+msgstr "Así no se puede instalar"
+
+msgctxt "PartitionViewStep|"
+msgid "The boot menu cannot read an encrypted partition. Create another one, of 1024 MiB with the ext4 filesystem and without encryption, and mount it on <strong>/boot</strong>."
+msgstr "El menú de arranque no puede leer una partición cifrada. Crea otra, de 1024 MiB, con el sistema de archivos ext4 y sin cifrar, y móntala en <strong>/boot</strong>."
+
+msgctxt "PartitionViewStep|"
+msgid "This computer starts with UEFI. Mount the EFI partition of the storage device on <strong>%1</strong>. If there is none, create it: 300 MiB, with the FAT32 filesystem and the <strong>%2</strong> flag."
+msgstr "Este equipo arranca con UEFI. Monta la partición EFI del disco en <strong>%1</strong>. Si no hay ninguna, créala: de 300 MiB, con el sistema de archivos FAT32 y la marca <strong>%2</strong>."
+
+msgctxt "PartitionViewStep|"
+msgid "This computer starts with a BIOS, and the storage device has a GPT partition table. To start from it, create an unformatted partition of 8 MiB with the <strong>%1</strong> flag."
+msgstr "Este equipo arranca con BIOS, y el disco tiene una tabla de particiones GPT. Para arrancar desde él, crea una partición sin formato de 8 MiB con la marca <strong>%1</strong>."
+
+msgctxt "ChoicePage|"
+msgid "This storage device starts with UEFI, but the installer was started in BIOS mode, and the boot menu would not work. Restart the computer and, in its own list of devices to start from, choose the USB drive on the line that says UEFI."
+msgstr "Este disco arranca con UEFI, pero el instalador se abrió en modo BIOS, y el menú de arranque no funcionaría. Reinicia el equipo y, en su propia lista de dispositivos de arranque, elige la memoria USB en el renglón que dice UEFI."
+
+msgctxt "ChoicePage|"
+msgid "This storage device can hold %1 primary partitions at most, and this choice would leave it with %2."
+msgstr "En este disco caben %1 particiones primarias como mucho, y con esta opción tendría %2."
+
+msgctxt "ChoicePage|"
+msgid "Without encryption, the system needs one partition less."
+msgstr "Sin cifrar, el sistema necesita una partición menos."
+
+msgctxt "ChoicePage|"
+msgid "Windows is paused, not shut down, and changing the size of its partition (%1) now could damage it. Start Windows, hold down the Shift key while you choose Shut down, and then open this installer again."
+msgstr "Windows está en pausa, no apagado, y cambiar ahora el tamaño de su partición (%1) podría dañarlo. Enciende Windows, mantén presionada la tecla Mayús (Shift) mientras eliges Apagar, y vuelve a abrir este instalador."
+
+msgctxt "ChoicePage|"
+msgid "<strong>Install alongside</strong><br/>The installer will shrink a partition to make room for %1."
+msgstr "<strong>Instalar al lado de otro sistema</strong><br/>El instalador reduce una partición para dejarle espacio a %1. Los dos sistemas quedan en el mismo disco, y al encender el equipo eliges cuál abrir."
+
+msgctxt "ChoicePage|"
+msgid "<strong>Select a partition to shrink, then drag the bottom bar to resize</strong>"
+msgstr "<strong>Elige la partición que se va a reducir. Después, en la barra de abajo, arrastra la línea del medio para repartir el espacio</strong>"
+
+msgctxt "ChoicePage|"
+msgid "You can also replace a partition, or erase the storage device."
+msgstr "También puedes reemplazar una partición o borrar el disco."
+
+# Lo que en la traducción de Calamares está roto: perdió un %N o una etiqueta.
+msgctxt "Calamares::ViewManager|@button"
+msgid "Go &Back"
+msgstr "&Volver"
+
+msgctxt "PartitionViewStep|@info"
+msgid "Disk <strong>%1</strong> (%2)"
+msgstr "Disco <strong>%1</strong> (%2)"
+
+msgctxt "QObject|@info"
+msgid "Unpartitioned space or unknown partition table"
+msgstr "Espacio sin particiones"
+
+msgctxt "SetPartFlagsJob|@info"
+msgid "Set flags on %1MiB <strong>%2</strong> partition to <strong>%3</strong>"
+msgstr "Poner las marcas <strong>%3</strong> a la partición <strong>%2</strong> de %1 MiB"
+
+msgctxt "BootInfoWidget|"
+msgid "The <strong>boot environment</strong> of this system.<br><br>Older x86 systems only support <strong>BIOS</strong>.<br>Modern systems usually use <strong>EFI</strong>, but may also show up as BIOS if started in compatibility mode."
+msgstr "El <strong>modo de arranque</strong> de este equipo.<br><br>Los más antiguos solo tienen <strong>BIOS</strong>.<br>Los modernos suelen usar <strong>EFI</strong>, pero también pueden aparecer como BIOS si arrancaron en modo de compatibilidad."
+
+msgctxt "show|"
+msgid "Performance for everyone"
+msgstr "Rendimiento para todos"
+
+msgctxt "show|"
+msgid "Pulso Linux takes care of the memory and the disk of your computer, so that it responds quickly even if it is not new."
+msgstr "Pulso Linux cuida la memoria y el disco de tu equipo, para que responda rápido aunque tenga sus años."
+
+msgctxt "show|"
+msgid "Ready to use"
+msgstr "Listo para usar"
+
+msgctxt "show|"
+msgid "Browse the web, open PDF documents and watch videos: all of that is already installed."
+msgstr "Navegar por internet, abrir documentos PDF y ver videos: todo eso ya viene instalado."
+
+msgctxt "show|"
+msgid "If the screen does not look right"
+msgstr "Si la pantalla no se ve bien"
+
+msgctxt "show|"
+msgid "When you turn on the computer, choose the safe graphics mode in the menu. It works with almost any graphics card."
+msgstr "Al encender el equipo, elige el modo gráfico seguro en el menú. Funciona con casi cualquier tarjeta de video."
+
+msgctxt "show|"
+msgid "When it finishes"
+msgstr "Al terminar"
+
+msgctxt "show|"
+msgid "When the computer restarts, remove the USB drive so that it starts from the disk."
+msgstr "Cuando el equipo se reinicie, saca la memoria USB para que arranque desde el disco."

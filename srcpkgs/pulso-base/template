@@ -7,21 +7,21 @@
 # respete.
 pkgname=pulso-base
 version=0.1.0
-revision=2
+revision=3
 # Lo que el sistema instalado necesita aunque también lo use el
 # instalador va nombrado aquí: si solo dependiera de él, se iría al
 # quitarlo (GRUB, cryptsetup, dosfstools...).
-depends="pulso-plymouth>=0.1.0 pulso-grub>=0.1.0 dracut zstd grub
+depends="pulso-plymouth>=0.1.0 pulso-grub>=0.1.0_2 dracut zstd grub
  grub-i386-efi grub-x86_64-efi efibootmgr os-prober cryptsetup e2fsprogs dosfstools
  pciutils kmod util-linux kbd
- dbus elogind polkit NetworkManager chrony socklog-void snooze zramen
+ dbus elogind polkit sudo NetworkManager chrony socklog-void snooze zramen
  earlyoom pipewire wireplumber alsa-pipewire libspa-bluetooth rtkit"
 short_desc="Pulso Linux system configuration"
 maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/Entropio1984/pulso-linux"
 conf_files="/etc/pulso/memoria.conf /etc/xbps.d/*.conf
- /etc/elogind/logind.conf.d/50-pulso.conf"
+ /etc/elogind/logind.conf.d/50-pulso.conf /etc/sudoers.d/10-pulso"
 
 do_install() {
 	local f
@@ -42,6 +42,10 @@ do_install() {
 			vinstall "$f" 644 var/db/xbps/keys
 		fi
 	done
+
+	# La cuenta root está cerrada: administra quien esté en el grupo wheel,
+	# con su propia clave. polkit ya lo hace así.
+	vinstall ${FILESDIR}/sudoers 440 etc/sudoers.d 10-pulso
 
 	# Arranque.
 	vinstall ${FILESDIR}/dracut.conf 644 usr/lib/dracut/dracut.conf.d 50-pulso.conf

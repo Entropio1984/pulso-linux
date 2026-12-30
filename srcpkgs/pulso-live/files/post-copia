@@ -1,0 +1,243 @@
+#!/bin/sh
+# Convierte la copia de la live en un equipo instalado: su idioma, su reloj,
+# su menú de arranque y sin lo que solo sirve en la live. Lo llaman los dos
+# instaladores, el gráfico y el de texto, con "pulso-install --post-copia".
+#
+# Corre en la live y entra al disco con chroot en cada orden. Así no importa
+# que a mitad de camino se quite pulso-live, que es de donde sale este
+# archivo: el que está corriendo es el de la live.
+#
+# Uso: post-copia RAIZ IDIOMA TECLADO FORMATOS [DISCO]
+#   RAIZ      el disco ya copiado, con su fstab, su zona horaria y con /proc,
+#             /sys, /dev y /run/udev montados adentro
+#   IDIOMA    es_CO.UTF-8
+#   TECLADO   el mapa de la consola: la-latin1
+#   FORMATOS  el de los números y las fechas: casi siempre, IDIOMA
+#   DISCO     dónde va GRUB en un equipo con BIOS: /dev/sda. Sin eso no se
+#             instala. En uno con UEFI va en la partición EFI, en /boot/efi
+#
+# No baja nada: todo lo que hace falta vino en la ISO. Los renglones que
+# empiezan con PULSO-PROGRESO mueven la barra del instalador, y PULSO-ERROR
+# es lo que se le muestra a la persona si algo sale mal.
+set -eu
+R=${1%/} IDIOMA=$2 TECLADO=$3 FORMATOS=$4 DISCO=${5:-}
+
+# shellcheck disable=SC2034 # la usa texto.sh
+TEXTOS=pulso-live
+# shellcheck source=../../pulso-base/files/texto.sh
+. /usr/share/pulso/texto.sh
+
+progreso() { echo "PULSO-PROGRESO $1 $2"; }
+fallar() { echo "PULSO-ERROR $1"; exit 1; }
+entrar() { chroot "$R" /usr/bin/env -i PATH=/usr/bin:/usr/sbin HOME=/root LC_ALL=C "$@"; }
+
+# Una orden larga, con la barra andando mientras tanto: va de DESDE hacia
+# HASTA sin llegar, y a los 10 segundos dice cuánto lleva.
+con_latido() { # DESDE HASTA TEXTO ORDEN...
+	_desde=$1 _hasta=$2 _texto=$3 _t=0
+	shift 3
+	"$@" &
+	_pid=$!
+	while kill -0 "$_pid" 2> /dev/null; do
+		_lleva=
+		[ "$_t" -lt 10 ] || _lleva=$(printf ' (%d:%02d)' $((_t / 60)) $((_t % 60)))
+		progreso $((_desde + (_hasta - _desde) * _t / (_t + 30))) "$_texto$_lleva"
+		sleep 2
+		_t=$((_t + 2))
+	done
+	wait "$_pid"
+}
+
+# Pone VARIABLE=VALOR en un archivo de variables, en el lugar de la que haya
+# (comentada o no) o al final.
+poner() { # ARCHIVO VARIABLE VALOR
+	LINEA="$2=$3" awk -v nombre="$2" '
+		$0 ~ "^#? *" nombre "=" { if (!puesta) print ENVIRON["LINEA"]; puesta = 1; next }
+		{ print }
+		END { if (!puesta) print ENVIRON["LINEA"] }' "$1" > "$1.nuevo"
+	cat "$1.nuevo" > "$1"
+	rm "$1.nuevo"
+}
+
+[ -x "$R/usr/bin/xbps-remove" ] && [ -s "$R/etc/fstab" ] || {
+	echo "post-copia: $R no es un sistema recién copiado" >&2
+	exit 1
+}
+[ ! -d /sys/firmware/efi ] || findmnt -t vfat "$R/boot/efi" > /dev/null ||
+	fallar "$(_ 'Este equipo arranca con UEFI, y el disco no tiene su partición EFI en /boot/efi.')"
+
+# --- Identidad, idioma y teclado -----------------------------------------------
+progreso 0 "$(_ 'Configurando el idioma')"
+rm -f "$R/etc/machine-id"
+entrar dbus-uuidgen --ensure=/etc/machine-id
+
+# La imagen trae hechos los idiomas del menú de la ISO. Otro hay que hacerlo.
+falta=
+for l in "$IDIOMA" "$FORMATOS"; do
+	if ! grep -q "^$l " "$R/etc/default/libc-locales"; then
+		sed -i "s/^#\($l \)/\1/" "$R/etc/default/libc-locales"
+		falta=si
+	fi
+done
+[ -z "$falta" ] || con_latido 0 20 "$(_ 'Configurando el idioma')" \
+	entrar xbps-reconfigure -f glibc-locales ||
+	fallar "$(_ 'No se pudo instalar el idioma. Puede que el disco esté lleno.')"
+{
+	echo "LANG=$IDIOMA"
+	if [ "$FORMATOS" != "$IDIOMA" ]; then
+		for l in NUMERIC TIME MONETARY PAPER NAME ADDRESS TELEPHONE MEASUREMENT IDENTIFICATION; do
+			echo "LC_$l=$FORMATOS"
+		done
+	fi
+} > "$R/etc/locale.conf"
+
+# runit lee el teclado de rc.conf, y dracut, de vconsole.conf: con ese mapa
+# se escribe la clave del disco cifrado.
+if [ -n "$TECLADO" ]; then
+	poner "$R/etc/rc.conf" KEYMAP "$TECLADO"
+	echo "KEYMAP=$TECLADO" > "$R/etc/vconsole.conf"
+fi
+
+# --- Reloj -----------------------------------------------------------------------
+# Windows guarda la hora local en el reloj del equipo; los demás, la universal.
+progreso 20 "$(_ 'Buscando otros sistemas')"
+otros=$(entrar os-prober 2> /dev/null || true)
+echo "otros sistemas: ${otros:-ninguno}"
+case $otros in
+	*[Ww]indows*)
+		reloj=localtime
+		# Sin la zona en rc.conf, Void toma esa hora local como universal.
+		zona=$(readlink "$R/etc/localtime" || true)
+		poner "$R/etc/rc.conf" TIMEZONE "${zona##*/zoneinfo/}"
+		;;
+	*) reloj=utc ;;
+esac
+poner "$R/etc/rc.conf" HARDWARECLOCK "$reloj"
+# La hora de la live solo es segura si la tomó de internet.
+if timeout 5 chronyc -n tracking 2> /dev/null | grep -q '^Leap status.*Normal'; then
+	entrar hwclock --systohc "--$reloj" --noadjfile || echo "no se pudo escribir el reloj del equipo"
+fi
+
+# --- Discos ------------------------------------------------------------------------
+# runit monta en el orden del archivo, y Calamares los escribe en el orden en
+# que están en el disco: /boot/efi puede quedar antes que /boot.
+awk -v OFS='\t' '/^[[:space:]]*(#|$)/ { print 0, "", $0; next } { print 1, $2, $0 }' "$R/etc/fstab" |
+	LC_ALL=C sort -s -t "$(printf '\t')" -k1,1 -k2,2 | cut -f3- > "$R/etc/fstab.nuevo"
+cat "$R/etc/fstab.nuevo" > "$R/etc/fstab"
+rm "$R/etc/fstab.nuevo"
+
+# Los cifrados. Que el initramfs lleve cómo abrirlos no puede depender de lo
+# que dracut adivine desde aquí. Sin allow-discards, el TRIM de cada semana no
+# llega a un SSD, que con el tiempo se pone lento; a cambio, quien tenga el
+# disco puede ver cuánto lugar hay libre, y nada más.
+cifrados=
+if [ -r "$R/etc/crypttab" ]; then
+	cifrados=$(awk '!/^[[:space:]]*#/ && $2 ~ /^UUID=/ {
+		uuid = substr($2, 6)
+		printf "%srd.luks.uuid=%s rd.luks.allow-discards=%s", s, uuid, uuid
+		s = " "
+	}' "$R/etc/crypttab")
+fi
+if [ -n "$cifrados" ]; then
+	mkdir -p "$R/etc/dracut.conf.d"
+	cat > "$R/etc/dracut.conf.d/20-pulso-cifrado.conf" <<-'FIN'
+		# El disco del sistema está cifrado (lo escribió el instalador).
+		add_dracutmodules+=" crypt "
+	FIN
+fi
+
+# --- Lo que solo sirve en la live ----------------------------------------------------
+con_latido 30 45 "$(_ 'Quitando el instalador del equipo')" entrar xbps-remove -Ry pulso-live ||
+	fallar "$(_ 'No se pudo quitar el instalador del equipo.')"
+
+# --- Cómo va a ser el menú de arranque --------------------------------------------------
+opciones="quiet splash loglevel=3"
+# La pantalla como la dejó la live. Si se eligió el modo seguro, o hubo que
+# pasar a él, el equipo instalado también lo necesita. Cuando sale de mirar
+# la gráfica, el equipo instalado lo va a volver a decidir solo.
+MODO='' MOTIVO=''
+# shellcheck disable=SC1091 # lo escribe /usr/libexec/pulso/video
+[ ! -r /run/pulso/video ] || . /run/pulso/video
+case $MOTIVO in
+	pedido) opciones="$opciones pulso.video=$MODO" ;;
+	nomodeset | sin-respuesta) opciones="$opciones pulso.video=seguro" ;;
+esac
+g=$R/etc/default/grub
+# "saved" y no 0: en la fase 2, un kernel nuevo se prueba una vez antes de
+# quedar fijo. La guardada es la primera, la del kernel más nuevo.
+poner "$g" GRUB_DEFAULT saved
+poner "$g" GRUB_TIMEOUT 5
+poner "$g" GRUB_DISTRIBUTOR '"Pulso"'
+poner "$g" GRUB_CMDLINE_LINUX_DEFAULT "\"$opciones\""
+[ -z "$cifrados" ] || poner "$g" GRUB_CMDLINE_LINUX "\"$cifrados\""
+# La cuenta root está cerrada: la entrada de rescate de GRUB no deja entrar.
+poner "$g" GRUB_DISABLE_RECOVERY true
+# Que Windows siga en el menú con cada kernel nuevo.
+poner "$g" GRUB_DISABLE_OS_PROBER false
+# La pantalla que recibe el kernel, como en la ISO (iso/menu.sh).
+if [ -d /sys/firmware/efi ]; then
+	poner "$g" GRUB_GFXMODE auto
+	poner "$g" GRUB_GFXPAYLOAD_LINUX keep
+else
+	poner "$g" GRUB_GFXMODE 1024x768x32,1024x768,800x600x32,800x600,auto
+	poner "$g" GRUB_GFXPAYLOAD_LINUX text
+fi
+# El tema va en /boot: con el disco cifrado, es lo único que GRUB puede leer.
+poner "$g" GRUB_THEME /boot/grub/themes/pulso/theme.txt
+mkdir -p "$R/boot/grub/themes"
+cp -R "$R/usr/share/grub/themes/pulso" "$R/boot/grub/themes/"
+cat >> "$g" <<'FIN'
+
+# El menú, en el idioma del sistema.
+unset LC_ALL
+[ ! -r /etc/locale.conf ] || . /etc/locale.conf
+export LANG
+FIN
+
+# --- El arranque de cada kernel ------------------------------------------------------------
+# Lleva el idioma, el teclado y los controladores de este equipo, así que va
+# al final.
+set -- "$R"/boot/vmlinuz-*
+avance=45 paso=$((50 / $#))
+for k in "$@"; do
+	k=${k##*/vmlinuz-}
+	con_latido $avance $((avance + paso)) "$(_ 'Preparando el arranque')" \
+		entrar dracut --quiet --force "/boot/initramfs-$k.img" "$k" ||
+		fallar "$(_ 'No se pudo preparar el arranque. Puede que el disco esté lleno.')"
+	avance=$((avance + paso))
+done
+
+# --- El menú de arranque --------------------------------------------------------------------
+# Lo instala Pulso, y no Calamares, para que sirva a los dos instaladores y
+# para que una falla se vea: sin GRUB en su lugar, el equipo no arranca.
+menu=$(_ 'Instalando el menú de arranque')
+sin_menu() { fallar "$(_ 'No se pudo instalar el menú de arranque.')"; }
+if [ -d /sys/firmware/efi ]; then
+	plataforma=x86_64-efi programa=grubx64.efi siempre=BOOTX64.EFI
+	# Hay equipos de 64 bits con un firmware de 32.
+	if [ "$(cat /sys/firmware/efi/fw_platform_size)" = 32 ]; then
+		plataforma=i386-efi programa=grubia32.efi siempre=BOOTIA32.EFI
+	fi
+	set -- grub-install --target=$plataforma --efi-directory=/boot/efi --bootloader-id=Pulso --recheck
+	con_latido 95 97 "$menu" entrar "$@" || {
+		# Puede que el equipo no deje agregar nada a su lista de arranque. No
+		# es para detenerse: queda la copia de abajo.
+		echo "no se pudo anotar en la lista de arranque del equipo"
+		entrar "$@" --no-nvram || sin_menu
+	}
+	# La ruta que prueba cualquier UEFI cuando no tiene otra: muchos equipos
+	# de antes de 2015 olvidan las entradas nuevas, o no les hacen caso. La
+	# que haya, casi siempre la de Windows, queda al lado.
+	siempre=$R/boot/efi/EFI/BOOT/$siempre
+	mkdir -p "${siempre%/*}"
+	[ ! -e "$siempre" ] || [ -e "$siempre.anterior" ] || mv "$siempre" "$siempre.anterior" || sin_menu
+	cp "$R/boot/efi/EFI/Pulso/$programa" "$siempre" || sin_menu
+elif [ -n "$DISCO" ]; then
+	# --force: en un disco sin lugar antes de la primera partición, GRUB
+	# avisa que no es lo mejor, pero arranca.
+	con_latido 95 97 "$menu" entrar grub-install --target=i386-pc --recheck --force "$DISCO" || sin_menu
+fi
+con_latido 97 100 "$menu" entrar grub-mkconfig -o /boot/grub/grub.cfg || sin_menu
+# La primera entrada, que es siempre la del kernel más nuevo.
+entrar grub-set-default 0 || sin_menu
+progreso 100 "$(_ 'Listo')"

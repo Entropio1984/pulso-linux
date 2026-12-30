@@ -45,3 +45,59 @@ msgstr "If it happens again, open the last entry of the menu and choose \"Check 
 #: textos-arranque
 msgid "Copiando Pulso Linux a la memoria..."
 msgstr "Copying Pulso Linux to memory..."
+
+#: pulso-install
+msgid "El instalador se abre desde el escritorio."
+msgstr "The installer opens from the desktop."
+
+#: pulso-install
+msgid "El instalador se cerró por una falla"
+msgstr "The installer closed because of a failure"
+
+#: pulso-install
+msgid "Ábrelo otra vez desde el escritorio: vuelve a empezar sin problema."
+msgstr "Open it again from the desktop: it can start over without problems."
+
+#: post-copia
+msgid "Configurando el idioma"
+msgstr "Setting up the language"
+
+#: post-copia
+msgid "No se pudo instalar el idioma. Puede que el disco esté lleno."
+msgstr "The language could not be installed. The disk may be full."
+
+#: post-copia
+msgid "Buscando otros sistemas"
+msgstr "Looking for other systems"
+
+#: post-copia
+msgid "Quitando el instalador del equipo"
+msgstr "Removing the installer from the computer"
+
+#: post-copia
+msgid "No se pudo quitar el instalador del equipo."
+msgstr "The installer could not be removed from the computer."
+
+#: post-copia
+msgid "Preparando el arranque"
+msgstr "Preparing the boot"
+
+#: post-copia
+msgid "No se pudo preparar el arranque. Puede que el disco esté lleno."
+msgstr "The boot could not be prepared. The disk may be full."
+
+#: post-copia
+msgid "Instalando el menú de arranque"
+msgstr "Installing the boot menu"
+
+#: post-copia
+msgid "No se pudo instalar el menú de arranque."
+msgstr "The boot menu could not be installed."
+
+#: post-copia
+msgid "Este equipo arranca con UEFI, y el disco no tiene su partición EFI en /boot/efi."
+msgstr "This computer starts with UEFI, and the disk does not have its EFI partition on /boot/efi."
+
+#: post-copia
+msgid "Listo"
+msgstr "Done"

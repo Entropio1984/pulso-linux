@@ -8,6 +8,7 @@ title-text: ""
 # Lo que se escribe mientras carga, y la consola (teclas c y e): debajo del
 # logo, que queda a la vista. GRUB exige lugar para 24 renglones; si no
 # entran con el borde, pone la consola en el medio, encima del logo.
+terminal-font: "DejaVu Sans Mono Regular 16"
 terminal-left: "0"
 terminal-top: "32%"
 terminal-width: "100%"

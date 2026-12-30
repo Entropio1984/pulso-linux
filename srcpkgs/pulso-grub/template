@@ -5,9 +5,12 @@
 # dibuja files/generar.py al armar el paquete, con el fondo y el logo del
 # kit de marca. GRUB no lee tipografías comunes: grub-mkfont le hace una
 # para cada tamaño.
+#
+# El menú de la ISO lo escribe iso/menu.sh. El del equipo instalado lo
+# escribe GRUB, y files/entrada-segura le agrega el modo gráfico seguro.
 pkgname=pulso-grub
 version=0.1.0
-revision=1
+revision=2
 hostmakedepends="grub-utils python3-Pillow font-inter dejavu-fonts-ttf"
 short_desc="Pulso Linux boot menu theme"
 maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
@@ -31,6 +34,12 @@ do_build() {
 }
 
 do_install() {
+	local f
+
 	vmkdir usr/share/grub/themes/pulso
 	vcopy "tema/*" usr/share/grub/themes/pulso
+	vinstall ${FILESDIR}/entrada-segura 755 etc/grub.d 11_pulso
+	for f in ${FILESDIR}/idiomas/*.po; do
+		vinstall "$f" 644 usr/share/pulso/idiomas/pulso-grub
+	done
 }

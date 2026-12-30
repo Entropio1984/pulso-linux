@@ -1,0 +1,38 @@
+#!/bin/sh
+# Una entrada más en el menú del equipo instalado: la primera, que es la del
+# kernel más nuevo, en modo gráfico seguro. Es la que hay que elegir si la
+# pantalla queda en negro.
+#
+# Va en /etc/grub.d, y corre cada vez que se escribe el menú. Le pide las
+# entradas a 10_linux, el de GRUB, y se queda con la primera: así lleva el
+# mismo disco y las mismas opciones. Lo que cambia es pulso.video, que lee
+# /usr/libexec/pulso/video, de pulso-base; de las repetidas vale la última.
+modo=seguro
+# En un equipo que arranca siempre en modo seguro, la que falta es la otra.
+case " $GRUB_CMDLINE_LINUX $GRUB_CMDLINE_LINUX_DEFAULT " in
+	*' pulso.video=seguro '*) modo=normal ;;
+esac
+
+# shellcheck disable=SC2034 # la usa texto.sh
+TEXTOS=pulso-grub
+if [ -r /usr/share/pulso/texto.sh ]; then
+	# shellcheck source=../../pulso-base/files/texto.sh
+	. /usr/share/pulso/texto.sh
+else
+	_() { printf '%s' "$1"; }
+fi
+if [ $modo = seguro ]; then titulo=$(_ 'modo gráfico seguro'); else titulo=$(_ 'modo gráfico normal'); fi
+
+"${0%/*}/10_linux" 2> /dev/null | MODO=$modo TITULO=$titulo awk '
+	/^menuentry / {
+		copiar = 1
+		# "Pulso GNU/Linux" pasa a "Pulso GNU/Linux, modo gráfico seguro".
+		match($0, /'\''[^'\'']*/)
+		titulo = substr($0, RSTART, RLENGTH) ", " ENVIRON["TITULO"]
+		resto = substr($0, RSTART + RLENGTH)
+		sub(/gnulinux-simple-[^'\'']*/, "pulso-video-" ENVIRON["MODO"], resto)
+		$0 = "menuentry " titulo resto
+	}
+	copiar && /^[[:space:]]*linux[[:space:]]/ { $0 = $0 " pulso.video=" ENVIRON["MODO"] }
+	copiar { print }
+	copiar && /^}/ { exit }'
