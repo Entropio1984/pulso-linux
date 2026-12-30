@@ -1,0 +1,34 @@
+Los botones de la primera pantalla salían en inglés: se dibujan con un texto
+que no es el que está traducido. El de ViewManager sí.
+
+diff --git a/src/calamares/CalamaresWindow.cpp b/src/calamares/CalamaresWindow.cpp
+index bad0480..e08b71f 100644
+--- a/src/calamares/CalamaresWindow.cpp
++++ b/src/calamares/CalamaresWindow.cpp
+@@ -200,7 +200,7 @@ getWidgetNavigation( Calamares::DebugWindowManager*,
+     {
+         auto* back = new QPushButton(
+             getButtonIcon( QStringLiteral( "go-previous" ) ),
+-            QCoreApplication::translate( CalamaresWindow::staticMetaObject.className(), "&Back", "@button" ),
++            viewManager->backLabel(),
+             navigation );
+         back->setObjectName( "view-button-back" );
+         back->setEnabled( viewManager->backEnabled() );
+@@ -216,7 +216,7 @@ getWidgetNavigation( Calamares::DebugWindowManager*,
+     {
+         auto* next = new QPushButton(
+             getButtonIcon( QStringLiteral( "go-next" ) ),
+-            QCoreApplication::translate( CalamaresWindow::staticMetaObject.className(), "&Next", "@button" ),
++            viewManager->nextLabel(),
+             navigation );
+         next->setObjectName( "view-button-next" );
+         next->setEnabled( viewManager->nextEnabled() );
+@@ -233,7 +233,7 @@ getWidgetNavigation( Calamares::DebugWindowManager*,
+     {
+         auto* quit = new QPushButton(
+             getButtonIcon( QStringLiteral( "dialog-cancel" ) ),
+-            QCoreApplication::translate( CalamaresWindow::staticMetaObject.className(), "&Cancel", "@button" ),
++            viewManager->quitLabel(),
+             navigation );
+         quit->setObjectName( "view-button-cancel" );
+         QObject::connect( quit, &QPushButton::clicked, viewManager, &Calamares::ViewManager::quit );

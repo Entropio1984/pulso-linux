@@ -1,0 +1,20 @@
+Los textos de la marca van después de los de Calamares: gana el último que se
+carga, y así la marca puede cambiar cualquier texto (pulso-live,
+files/calamares/idiomas), y no solo los de las láminas.
+
+diff --git a/src/libcalamares/utils/Retranslator.cpp b/src/libcalamares/utils/Retranslator.cpp
+index cb71c4e..31f4f86 100644
+--- a/src/libcalamares/utils/Retranslator.cpp
++++ b/src/libcalamares/utils/Retranslator.cpp
+@@ -181,9 +181,10 @@ installTranslator( const Calamares::Locale::Translation::Id& locale, const QStri
+ {
+     s_translatorLocaleName = locale.name;
+ 
+-    loadSingletonTranslator( BrandingLoader( locale.name, brandingTranslationsPrefix ), s_brandingTranslator );
+     loadSingletonTranslator( TZLoader( locale.name ), s_tztranslator );
+     loadSingletonTranslator( CalamaresLoader( locale.name ), s_translator );
++    // Pulso: the last one wins, so that the branding can reword any text.
++    loadSingletonTranslator( BrandingLoader( locale.name, brandingTranslationsPrefix ), s_brandingTranslator );
+ }
+ 
+ void
