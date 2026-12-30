@@ -212,12 +212,20 @@ done
 # para que una falla se vea: sin GRUB en su lugar, el equipo no arranca.
 menu=$(_ 'Instalando el menú de arranque')
 sin_menu() { fallar "$(_ 'No se pudo instalar el menú de arranque.')"; }
+# Windows escribe EFI/Boot/bootx64.efi. En una partición FAT es lo mismo que
+# EFI/BOOT/BOOTX64.EFI, pero según cómo la monte el kernel, Linux no lo
+# encuentra con ese nombre ni deja crear otro. Se deja escrito como NOMBRE.
+con_nombre() { # CARPETA NOMBRE
+	hay=$(find "$1" -mindepth 1 -maxdepth 1 -iname "$2")
+	[ -z "$hay" ] || [ "$hay" = "$1/$2" ] || { mv "$hay" "$1/$2.x" && mv "$1/$2.x" "$1/$2"; } || sin_menu
+}
 if [ -d /sys/firmware/efi ]; then
 	plataforma=x86_64-efi programa=grubx64.efi siempre=BOOTX64.EFI
 	# Hay equipos de 64 bits con un firmware de 32.
 	if [ "$(cat /sys/firmware/efi/fw_platform_size)" = 32 ]; then
 		plataforma=i386-efi programa=grubia32.efi siempre=BOOTIA32.EFI
 	fi
+	con_nombre "$R/boot/efi" EFI
 	set -- grub-install --target=$plataforma --efi-directory=/boot/efi --bootloader-id=Pulso --recheck
 	con_latido 95 97 "$menu" entrar "$@" || {
 		# Puede que el equipo no deje agregar nada a su lista de arranque. No
@@ -228,8 +236,10 @@ if [ -d /sys/firmware/efi ]; then
 	# La ruta que prueba cualquier UEFI cuando no tiene otra: muchos equipos
 	# de antes de 2015 olvidan las entradas nuevas, o no les hacen caso. La
 	# que haya, casi siempre la de Windows, queda al lado.
+	con_nombre "$R/boot/efi/EFI" BOOT
+	mkdir -p "$R/boot/efi/EFI/BOOT" || sin_menu
+	con_nombre "$R/boot/efi/EFI/BOOT" $siempre
 	siempre=$R/boot/efi/EFI/BOOT/$siempre
-	mkdir -p "${siempre%/*}"
 	[ ! -e "$siempre" ] || [ -e "$siempre.anterior" ] || mv "$siempre" "$siempre.anterior" || sin_menu
 	cp "$R/boot/efi/EFI/Pulso/$programa" "$siempre" || sin_menu
 elif [ -n "$DISCO" ]; then
