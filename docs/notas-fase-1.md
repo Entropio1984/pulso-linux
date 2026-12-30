@@ -148,8 +148,8 @@ revisión:
 | Sonido | Los enlaces de PipeWire (2.2) | ✅ |
 | Discos | Regla de `udev` con BFQ para los mecánicos (#41) | 📖 |
 | Lista de servicios | Un solo archivo que leen la ISO, `--post-copia` y las pruebas | por escribir |
-| Modo gráfico seguro | El script de la etapa 1 que lee `pulso.video=`, elige según la gráfica y arma la configuración de Xorg en `/run`. Lo usan igual la live y el sistema instalado | ✏️ por escribir |
-| Dependencias | Lo que el sistema instalado necesita aunque el instalador también lo use: GRUB, `os-prober`, `cryptsetup`, `e2fsprogs`, `dosfstools`. Si solo colgaran de `pulso-live` se irían con él, y un disco cifrado no abriría después del siguiente kernel | ✏️ por escribir |
+| Modo gráfico seguro | El script de la etapa 1 que lee `pulso.video=`, elige según la gráfica y escribe en `/run/pulso/` lo que Xorg y LightDM tienen que cargar. Lo usan igual la live y el sistema instalado | ✏️ por escribir |
+| Dependencias | Lo que el sistema instalado necesita aunque el instalador también lo use: GRUB para BIOS y para UEFI (`grub`, `grub-x86_64-efi`, `grub-i386-efi`, `efibootmgr`), `os-prober`, `cryptsetup`, `e2fsprogs`, `dosfstools`. Si solo colgaran de `pulso-live` se irían con él, y un disco cifrado no abriría después del siguiente kernel | ✏️ por escribir |
 
 ### Regla: ningún archivo de otro paquete ✏️ ✅
 
@@ -174,9 +174,15 @@ listas de archivos, porque xbps no alcanza.
   quitar una dependencia (✅ código 19).
 - **Aspecto:** fondo y pantalla de inicio del kit, icono de Pulso en el
   menú, tipografía Inter.
-- ✏️ **`xf86-video-vesa` y el ajuste de LightDM para el modo gráfico
-  seguro** cuelgan de aquí, no de `pulso-live`: el sistema instalado los
-  sigue usando.
+- ✏️ **`xf86-video-vesa`** cuelga de aquí, no de `pulso-live`: el sistema
+  instalado lo sigue usando en modo gráfico seguro.
+- ✏️ **Xorg y LightDM no miran `/run`.** Este paquete trae un enlace en la
+  carpeta de cada uno hacia lo que escribió la etapa 1. En modo normal
+  los dos archivos también existen, con solo un comentario: así nunca
+  hay un enlace roto.
+- ✏️ **`logind-check-graphical=false` se escribe solo en modo seguro.** En
+  modo normal LightDM sigue esperando a que la gráfica esté lista, y no
+  puede abrir Xorg antes que DRM.
 - ✏️ 📖 **`XDG_CONFIG_DIRS`** se pone en
   `/etc/profile.d/50-pulso-xdg.sh`, que antepone `/etc/xdg/pulso` a lo
   que haya. No toca `/etc/lightdm/Xsession`, que es de Void, y sirve
@@ -300,15 +306,23 @@ la zram de la live cuenta como intercambio.
   abrirlo: 512 MiB en todos los equipos. No hace falta `luksConvertKey`,
   y la frase de la persona no pasa por ningún otro lado.
 - Calamares no deja pedirlo. `pulso-live` trae un `cryptsetup` que agrega
-  `--pbkdf-memory` a `luksFormat` y pasa todo lo demás sin tocar.
+  `--pbkdf-memory 524288` (va en KiB) a `luksFormat` y pasa todo lo demás
+  sin tocar.
+- **Va en una carpeta propia** (`/usr/libexec/pulso-live/`), que el
+  lanzador de Calamares pone primera en el `PATH`. En el lugar del
+  original chocaría con el paquete de Void (código 17), y `/usr/local`
+  no es lugar para un paquete.
 
 ### Falta comprobar
 
 - 🔎 LUKS2 en un equipo de 2 GiB, al crear el disco (con la live y
   Calamares abiertos) y al abrirlo (en el initramfs, antes de que exista
   la zram). F1-10 mira las dos cosas por separado.
-- 🔎 Que Calamares use el `cryptsetup` de `pulso-live`. Si no, el límite va
-  como parche corto en `kpmcore`.
+- 🔎 Que `kpmcore` use el `cryptsetup` de `pulso-live`: su ayudante corre
+  como root por D-Bus y puede buscarlo con otro `PATH`. Si no lo usa, el
+  límite va como parche en `kpmcore`, compilado **dentro** de
+  `pulso-calamares` para no tapar el paquete de Void. El efecto queda
+  acotado a la live, pero hay que revisarlo con cada versión de KDE Gear.
 - 🔎 El parche de las particiones en Calamares 3.4.3, que es la que compila
   la CI.
 
@@ -372,7 +386,9 @@ deja el sistema a medio actualizar. La CI falla si deja de cumplirse.
 ## 7. Parte 6: instalador de texto
 
 - Port de `lazaro-instalar-texto`. Particiona solo (disco entero, ext4 o
-  LUKS) y llama **al mismo** `--post-copia`.
+  LUKS) y llama **al mismo** `--post-copia`. Con cifrado le pasa a
+  `cryptsetup` el límite de memoria de forma explícita, sin depender del
+  que trae `pulso-live`.
 - 📖 runit elige el grupo de servicios por una palabra de la línea del
   kernel: la entrada del menú agrega `pulso-texto`, que no abre LightDM
   y pone el instalador en la primera consola.
@@ -392,11 +408,11 @@ Las de la fase 0 siguen corriendo.
 | F1-4 | 2 | Sistema en marcha | zram, earlyoom, `sysctl`, sonido, registros y hora como dice la tabla; una tarea atrasada corre al encender |
 | F1-5 | 2 | XFCE | una cuenta nueva sale con los ajustes de Pulso; una mejora llega a otra que ya existía y respeta lo que cambió |
 | F1-6 | 3 | Tamaño | la ISO pesa menos de 2 GiB o la CI falla |
-| F1-7 | 3 | Arranque de la live | llega a XFCE con 2 GiB de RAM en BIOS y UEFI, y también desde Ventoy |
+| F1-7 | 3 | Arranque de la live | llega a XFCE con 2 GiB de RAM en BIOS y UEFI, y también desde Ventoy; en modo normal, LightDM espera aunque la gráfica tarde 5 segundos en aparecer |
 | F1-8 | 3 | Modo gráfico seguro | llega a XFCE a 1024x768 o más, en BIOS y UEFI; una Kepler simulada lo elige sola |
 | F1-9 | 3 | Plymouth | fondo entero con los dos kernels, pedido de clave visible y menos memoria que el de la fase 0 (28 MiB) |
 | F1-10 | 4 | Instalación desde la ISO, con la pantalla de particiones real | ext4 y LUKS, en BIOS y UEFI, sin red y con 2 GiB de RAM; el disco cifrado también abre con 2 GiB |
-| F1-11 | 4 | Sistema instalado | sin restos de la live y con todos los programas de la lista; servicios de la lista, ni uno más; arrancan los dos kernels; hereda el modo seguro, ya sin `pulso-live` |
+| F1-11 | 4 | Sistema instalado | sin restos de la live y con todos los programas de la lista; servicios de la lista, ni uno más; arrancan los dos kernels; hereda el modo seguro, ya sin `pulso-live`; en modo normal, LightDM espera a la gráfica como en F1-7 |
 | F1-12 | 4 | Al lado de Windows, en BIOS y en UEFI | su partición queda intacta, aparece en el menú y el reloj pasa a hora local; sin Windows, el reloj queda en UTC |
 | F1-13 | 5 | Actualización | corre la secuencia entera, borra los kernels que sobran y vuelve a arrancar |
 | F1-14 | 5 | Problemas al actualizar | sin red, sin el índice de Pulso, con el disco lleno, con otro xbps abierto o con un corte a la mitad: lo dice, y el segundo intento termina |
@@ -446,7 +462,7 @@ ISO, un arranque en la GT 740 confirma que el modo seguro se elige solo
 ## 11. Recomendaciones de Julián (29-12-2026)
 
 Todas se aplicaron. Lo que se pudo probar con xbps ya está probado. Las
-tres últimas filas son de la segunda vuelta.
+seis últimas filas son de la segunda y la tercera vuelta.
 
 | Recomendación | Qué se comprobó | Cómo queda |
 |---|---|---|
@@ -465,3 +481,6 @@ tres últimas filas son de la segunda vuelta.
 | La elección de la gráfica no puede irse con `pulso-live` | Era un cruce entre las partes 3 y 4 | Pasa a `pulso-base`; `xf86-video-vesa`, a `pulso-desktop-xfce` |
 | El `.anterior` de la segunda publicación | 📖 GitHub rechaza un nombre repetido | Se borra antes del primer cambio de nombre; F1-2 publica varias veces |
 | El límite de memoria de LUKS2, al crear | 📖 Con zram, cryptsetup no mira la memoria libre | 512 MiB desde la creación; ya no hace falta `luksConvertKey` ni volver a pasar la frase |
+| Dónde va el `cryptsetup` de la live | 🔎 Falta ver cómo lo busca `kpmcore` | Carpeta propia, sin chocar con el de Void; el instalador de texto pasa el límite por su cuenta |
+| Xorg no mira `/run`, y LightDM no puede adelantarse a DRM | Con el ajuste de LightDM puesto siempre, la carrera era posible | Enlaces a archivos que existen siempre; el ajuste, solo en modo seguro; F1-7 y F1-11 lo prueban con una gráfica lenta |
+| GRUB para UEFI en `pulso-base` | 📖 `grub` no trae `efibootmgr`; lo traen los paquetes `-efi` | Los cuatro, por nombre |
