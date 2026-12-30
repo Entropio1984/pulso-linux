@@ -3,26 +3,30 @@
 # Pulso Linux: copia de la plantilla de Void (void-packages b0e79af,
 # 17-12-2026, revision=2) con tres cambios y nada más:
 #
-# 1. revision=100. El repositorio de Pulso va primero en /etc/xbps.d
-#    (00-pulso.conf) y por defecto xbps toma el paquete del primer
-#    repositorio que lo tiene; la revisión alta solo cubre a quien active
-#    bestmatching=true (ver docs/plan-pulso-linux.md, cambio 32).
+# 1. revision=100 en adelante. El repositorio de Pulso va primero en
+#    /etc/xbps.d (00-pulso.conf) y por defecto xbps toma el paquete del
+#    primer repositorio que lo tiene; la revisión alta solo cubre a quien
+#    active bestmatching=true (ver docs/plan-pulso-linux.md, cambio 32).
 # 2. Los parches de Void (patches/0001..0003, kernel-6.10, kernel-6.12)
 #    llegan solo hasta el kernel 6.12. Se agregan los de Joan Bruguera
 #    (https://github.com/joanbm/nvidia-470xx-linux-mainline) que Lázaro
 #    Linux ya usa y probó en una GT 740 (paquetes/nvidia-470), copiados
 #    sin cambios. Van relativos al directorio kernel/ del .run, por eso
 #    cada uno trae su archivo .args; patches/series fija el orden.
-#    El de Lázaro "21-enable-drm-modeset-by-default" NO se incluye: Void
-#    deja nvidia-drm.modeset=0 y Lázaro nunca lo usó (no compila
-#    nvidia-drm). Se decide con la GT 740 real (prueba F0-14).
+#    El 21 (nvidia-drm.modeset=1 de fábrica) no es opcional: con el
+#    parche de Linux 6.12, nvidia-drm sin modeset registra la tarjeta y
+#    la quita enseguida ("Failed to initialize the nv-hotplug-helper DRM
+#    client"). Sin ella no aplica 10-nvidia-drm-outputclass.conf y Xorg
+#    nunca elige "nvidia": en la GT 740, pantalla en negro o 640x480 con
+#    fbdev (F0-14, 29-12-2026). Lázaro no lo nota porque no compila
+#    nvidia-drm. El nvidia470 de Void tiene el mismo problema.
 # 3. maintainer.
 
 _desc="NVIDIA drivers (GKxxx “Kepler”)"
 
 pkgname=nvidia470
 version=470.256.02
-revision=100
+revision=101
 maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
 license="custom:NVIDIA Proprietary"
 homepage="https://www.nvidia.com/en-us/drivers/unix/"

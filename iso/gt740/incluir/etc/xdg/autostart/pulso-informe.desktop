@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Informe de la prueba
+Exec=/usr/local/bin/pulso-informe --ventana

@@ -311,7 +311,7 @@ Kepler ni en modo seguro cambia:
 | F0-11 | GRUB | `saved_entry` con forma `submenú>entrada`; `grub-reboot` y vuelta atrás en ext4 y en LUKS |
 | F0-12 | Particionado manual | se sabe qué esquemas permite y el aviso funciona |
 | F0-13 | `noextract` | `xbps-query -o` encuentra o no los archivos no extraídos; los `.mo` aparecen tras la excepción |
-| F0-14 | GT 740 real | `nvidia470` + `linux-lts`, `ibt=off` si aplica, vuelta atrás al modo seguro |
+| F0-14 | GT 740 real | con `linux-lts`, `nvidia470` e `ibt=off`, NVIDIA dibuja el escritorio a la resolución del monitor; si nadie confirma la imagen, vuelve solo al modo seguro |
 | F0-15 | Tamaño | primera medición de la Ligera con XFCE + LXQt |
 | F0-16 | Plymouth (rev. 3.3) | el tema carga desde el initramfs de dracut; el pedido de LUKS se ve y abre el disco con `la-latin1`; Plymouth se cierra y LightDM aparece, en BIOS y UEFI |
 

@@ -1,18 +1,15 @@
 #!/bin/sh
 # Guarda el estado del video en una memoria USB con la etiqueta
-# PULSO-DIAG, para poder leerlo aunque la pantalla quede en negro. Solo
+# PULSO-DIAG, para leer los registros completos en otro equipo. Solo
 # monta esa etiqueta: no toca ningún otro disco. Si la memoria no está,
-# no guarda nada (y en el modo nouveau tampoco apaga el equipo).
+# no guarda nada. "pulso-diag ahora" guarda una vez más y termina.
 ETIQUETA=/dev/disk/by-label/PULSO-DIAG
 PUNTO=/run/pulso-diag
 MODO=$(sed -n 's/.*pulso\.video=\([a-z]*\).*/\1/p' /proc/cmdline)
 MODO=${MODO:-nvidia}
-CARPETA=$MODO-$(date +%Y%m%d-%H%M%S)
-
-avisar() {
-	echo "$*"
-	echo "pulso-diag: $*" > /dev/tty1
-}
+# Una carpeta por arranque, la misma si se vuelve a llamar.
+[ -s /run/pulso-diag.carpeta ] || echo "$MODO-$(date +%Y%m%d-%H%M%S)" > /run/pulso-diag.carpeta
+CARPETA=$(cat /run/pulso-diag.carpeta)
 
 # Corre una orden con tiempo límite y anota cuál fue.
 ver() {
@@ -28,6 +25,7 @@ estado() {
 	ver lsmod
 	ver sh -c 'ls -l /dev/dri /dev/fb* /dev/nvidia*'
 	ver sh -c 'grep . /sys/class/drm/*/status /sys/class/drm/*/modes'
+	ver grep . /sys/module/nvidia_drm/parameters/modeset
 	ver sv status lightdm dbus NetworkManager
 	ver loginctl seat-status seat0
 	ver pgrep -a Xorg
@@ -52,45 +50,32 @@ guardar() {
 	estado > "$d/estado-$1.txt"
 	cp /var/log/Xorg.0.log "$d/Xorg-$1.log" 2>/dev/null
 	cp /var/log/lightdm/*.log "$d/" 2>/dev/null
+	cp -R /var/log/pulso-video "$d/" 2>/dev/null
+	cp /tmp/pulso-informe-*.txt "$d/" 2>/dev/null
 	sync
-	[ "$1" = antes ] || controlador > "$d/controlador-$1.txt"
+	controlador > "$d/controlador-$1.txt"
 	sync
 	umount "$PUNTO"
 }
 
-guardado=no
-if [ "$MODO" = nouveau ]; then
-	# La memoria puede tardar unos segundos en aparecer.
-	i=0
-	while [ ! -e "$ETIQUETA" ] && [ "$i" -lt 15 ]; do
-		sleep 1
-		i=$((i + 1))
-	done
-	if guardar antes; then
-		avisar "estado guardado; en 5 s se carga nouveau (la pantalla puede quedar en negro)"
-	else
-		avisar "NO se encontró la memoria PULSO-DIAG: no se guardará nada"
-	fi
-	sleep 5
-	timeout -k 2 60 modprobe nouveau
-	sleep 3
-	guardar carga && guardado=si
-	: > /run/pulso-diag.listo
+# Por si coinciden el automático y el pedido a mano.
+guardar_solo() {
+	(flock 9 && guardar "$1") 9> /run/pulso-diag.bloqueo
+}
+
+if [ "$1" = ahora ]; then
+	guardar_solo ahora || { echo "no hay una memoria PULSO-DIAG" >&2; exit 1; }
+	echo "guardado en $CARPETA"
+	exit 0
 fi
 
-for espera in 20 40 60; do
+# La última, a los 5 minutos, alcanza a ver la vuelta al video básico
+# cuando nadie confirmó la imagen.
+for espera in 20 40 60 180; do
 	sleep "$espera"
-	if guardar "$(cut -d. -f1 /proc/uptime)s"; then
-		guardado=si
-		echo "guardado en $CARPETA"
-	fi
+	momento=$(cut -d. -f1 /proc/uptime)s
+	! guardar_solo "$momento" || echo "guardado en $CARPETA ($momento)"
 done
-
-if [ "$MODO" = nouveau ] && [ "$guardado" = si ]; then
-	avisar "diagnóstico terminado; se apaga el equipo"
-	sleep 3
-	poweroff
-fi
 
 # runit reinicia lo que termina: queda esperando.
 exec sleep infinity

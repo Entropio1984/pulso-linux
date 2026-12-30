@@ -29,7 +29,8 @@
 - El de Void (`470.256.02_2`) compila con 6.12 y **falla con 6.18 y con
   7.3**. El de Pulso (`revision=100` y los parches 06 a 20 y 22 de
   Lázaro) compila con los tres, en unos 50 s cada uno, con el `vermagic`
-  de cada kernel.
+  de cada kernel. (El parche 21 entró después de probar en la GT 740:
+  sección 15 del plan.)
 - El paso del de Void al de Pulso es una actualización común: en cuanto
   aparece `00-pulso.conf`, `xbps-install -u` cambia los 6 paquetes sin
   choques. `-libs-32bit` sale de `multilib/nonfree` de Pulso y sus
