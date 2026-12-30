@@ -1,7 +1,8 @@
 # shellcheck shell=sh
-# Lo que comparten los agentes de F1-4 (sistema/agente.sh) y F1-7
-# (iso/agente.sh). Corren adentro del sistema y hablan con el lado de afuera
-# (maquina.py) por un puerto serie, un renglón por vez:
+# Lo que comparten los agentes de F1-4 (sistema/agente.sh), F1-7
+# (iso/agente.sh) y F1-11 (instalado/agente.sh). Corren adentro del sistema y
+# hablan con el lado de afuera (maquina.py) por un puerto serie, un renglón
+# por vez:
 #
 #   PASA, NO-PASA o DATO texto    un resultado
 #   CAPTURA nombre                que QEMU saque una foto de la pantalla
@@ -87,6 +88,21 @@ puede_suspender() {
 }
 
 # --- XFCE -----------------------------------------------------------------------
+# Segundos desde que arrancó el kernel hasta que se abrió PROGRAMA.
+abrio() { awk '{ printf "%d", $22 / 100 }' "/proc/$(pgrep -o -x -u "$PERSONA" "$1")/stat"; }
+usada() { LC_ALL=C free -m | awk '/^Mem:/ { print $3 " MiB de " $2 }'; }
+foto_del_escritorio() { # NOMBRE
+	chvt 7
+	sleep 2
+	capturar "$1"
+}
+idioma() { # LOCALE TECLADO ZONA DESCARGAS
+	# shellcheck disable=SC2016 # lo resuelve la sesión
+	es "idioma del escritorio" "$(en_sesion sh -c 'echo $LANG')" "$1"
+	es "teclado del escritorio" "$(en_sesion setxkbmap -query | sed -n 's/^layout: *//p')" "$2"
+	es "zona horaria" "$(readlink -f /etc/localtime | sed 's|.*/zoneinfo/||')" "$3"
+	es "carpeta de descargas" "$(en_sesion xdg-user-dir DOWNLOAD)" "/home/$PERSONA/$4"
+}
 abiertos() {
 	for p in xfce-polkit nm-applet xcape xfce4-power-manager xfsettingsd; do
 		esperar 20 pgrep -f -u "$PERSONA" "$p" || { echo "falta $p"; return 1; }

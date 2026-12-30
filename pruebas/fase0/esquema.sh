@@ -1,8 +1,8 @@
 # shellcheck shell=sh
 # Qué esquema de disco quedó para el sistema instalado (notas 2.4, #52 del
-# plan). Prototipo de la fase 0: lo usan post-copia-anfitrion.sh (antes
-# de entrar al chroot) y la prueba F0-12 (pruebas/fase0/f0-12-esquemas.sh).
-# Se carga con ".".
+# plan). Prototipo de la fase 0 para el arranque de prueba de un kernel
+# nuevo (fase 3); lo revisa F0-12 (pruebas/fase0/f0-12-esquemas.sh). Se
+# carga con ".".
 #
 # La versión 1 solo prueba dos esquemas: ext4, y ext4 dentro de LUKS con
 # /boot ext4 aparte y sin cifrar (GRUB escribe ahí grubenv). El

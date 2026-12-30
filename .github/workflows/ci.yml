@@ -19,19 +19,14 @@ on:
     # que lo cuente un usuario.
     - cron: "23 7 * * 1"
   workflow_dispatch:
-    # A mano se puede correr solo la instalación, reusando la ISO y los
-    # paquetes de una corrida anterior (sus artefactos duran 5 y 30 días):
-    # para arreglar una prueba de instalación sin compilar todo otra vez.
-    # Sin "reusar" corre todo, como en un PR.
+    # A mano se puede correr solo la instalación, con la ISO de una corrida
+    # anterior (dura 7 días): para arreglar esa prueba sin compilar todo otra
+    # vez. Sin "reusar" corre todo, como en un PR.
     inputs:
       reusar:
-        description: "Número de una corrida anterior: corre solo la instalación con su ISO y sus paquetes"
+        description: "Número de una corrida anterior: corre solo la instalación, con su ISO"
         type: string
         default: ""
-      esquemas:
-        description: 'Esquemas que se instalan, en JSON (por ejemplo ["luks"])'
-        type: string
-        default: '["ext4", "luks"]'
       trabajo:
         description: "Con reusar, qué se corre: la instalación o la ISO de la GT 740 (con el nvidia470 de aquella corrida)"
         type: choice
@@ -394,30 +389,46 @@ jobs:
           name: pruebas-live
           path: salida/pruebas/
 
-  # Solo para la prueba de instalación, hasta que el instalador de la parte 4
-  # corra desde la ISO Ligera.
-  iso-fase0:
-    name: ISO de la fase 0, para probar la instalación
-    if: ${{ !inputs.reusar }}
+  instalacion:
+    name: Instalación desde la ISO (F1-9 a F1-12)
+    needs: iso
+    if: ${{ !cancelled() && ((inputs.reusar && inputs.trabajo != 'iso-gt740') || needs.iso.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Liberar disco
         run: bash ci/liberar-disco.sh
-      - name: Construir la ISO
-        run: |
-          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git kmod xz lzo dosfstools e2fsprogs squashfs-tools zstd util-linux dracut &&
-            bash iso/fase0/construir.sh'
-      - name: Subir la ISO
-        uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: iso-fase0
-          path: |
-            salida/iso/*.iso
-            salida/iso/*.sha256
-          retention-days: 5
-          compression-level: 0
+          name: iso-ligera
+          path: salida/iso
+          run-id: ${{ inputs.reusar || github.run_id }}
+          github-token: ${{ inputs.reusar && github.token || '' }}
+      - name: Instalar QEMU y activar KVM
+        run: ci/instalar-qemu.sh tesseract-ocr ntfs-3g dosfstools mtools grub-efi-amd64-bin
+      - name: Instalar, reiniciar y mirar el equipo por dentro
+        # De a tres: cada máquina virtual usa 2 GiB.
+        run: |
+          ci/casos.sh f1-10 3 "bios-cifrado uefi-cifrado windows-uefi windows-bios bios uefi" \
+            python3 pruebas/fase1/f1-10-qemu.py --iso salida/iso/pulso-ligera-x86_64.iso
+      - name: Dos equipos no quedan con la misma identidad (F0-3)
+        if: always()
+        run: |
+          grep -h -o 'machine-id .*' salida/pruebas/f1-10-*/resultado.txt | sort > identidades.txt
+          cat identidades.txt
+          [ "$(wc -l < identidades.txt)" -gt 1 ] && [ -z "$(uniq -d identidades.txt)" ]
+      - name: Capturas en el registro
+        if: always()
+        run: ci/capturas.sh f1-10 1600
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-instalacion
+          path: salida/pruebas/
 
   nvidia470:
     name: nvidia470 de Pulso (F0-9, F0-10)
@@ -517,89 +528,3 @@ jobs:
         with:
           name: pruebas-calamares
           path: salida/pruebas/
-
-  instalacion:
-    name: Instalación con Calamares y arranques en QEMU (F1-9, ${{ matrix.esquema }})
-    needs: [iso-fase0, calamares]
-    # Con "reusar", iso-fase0 y calamares no corren y los artefactos salen de
-    # aquella corrida.
-    if: ${{ !cancelled() && ((inputs.reusar && inputs.trabajo != 'iso-gt740') || (needs.iso-fase0.result == 'success' && needs.calamares.result == 'success')) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        esquema: ${{ fromJSON(inputs.esquemas || '["ext4", "luks"]') }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Liberar disco
-        run: bash ci/liberar-disco.sh
-      - uses: actions/download-artifact@v4
-        with:
-          name: iso-fase0
-          path: salida/iso
-          run-id: ${{ inputs.reusar || github.run_id }}
-          github-token: ${{ inputs.reusar && github.token || '' }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: paquetes-pulso-calamares
-          path: ${{ env.BINPKGS }}
-          run-id: ${{ inputs.reusar || github.run_id }}
-          github-token: ${{ inputs.reusar && github.token || '' }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: paquetes-pulso-plymouth
-          path: salida/paquetes
-          run-id: ${{ inputs.reusar || github.run_id }}
-          github-token: ${{ inputs.reusar && github.token || '' }}
-      - name: Instalar con Calamares (sin pantalla)
-        run: |
-          VOID_DOCKER_EXTRA="-v /run/udev:/run/udev:ro" ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash &&
-            bash pruebas/fase0/instalacion/instalar.sh ${{ matrix.esquema }}'
-      - name: Arrancar lo instalado (UEFI y BIOS, tres arranques cada uno)
-        # Solo si Calamares terminó bien (instalar.sh deja "arrancable").
-        if: always() && hashFiles('salida/instalacion/arrancable') != ''
-        run: |
-          ci/instalar-qemu.sh
-          python3 pruebas/fase0/instalacion/qemu-instalado.py --disco salida/instalacion/disco.img \
-            --esquema ${{ matrix.esquema }} --salida salida/pruebas/arranque-${{ matrix.esquema }} \
-            --maquina salida/instalacion/maquina.txt
-      - name: Capturas en el registro
-        if: always()
-        run: ci/capturas.sh arranque-${{ matrix.esquema }}
-      - name: Resumen
-        if: always()
-        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pruebas-instalacion-${{ matrix.esquema }}
-          path: |
-            salida/pruebas/
-            salida/instalacion/*.log
-            salida/instalacion/*.txt
-            salida/instalacion/*.jpg
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('salida/instalacion/maquina.txt') != ''
-        with:
-          name: maquina-${{ matrix.esquema }}
-          path: salida/instalacion/maquina.txt
-
-  maquinas:
-    name: machine-id de dos instalaciones (F0-3)
-    needs: instalacion
-    # Con "reusar" puede haber una sola instalación: no hay qué comparar.
-    if: ${{ always() && !inputs.reusar }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: maquina-*
-          path: salida/maquinas
-      - name: Comparar
-        run: bash pruebas/fase0/f0-3-maquinas.sh salida/maquinas
-      - name: Resumen
-        if: always()
-        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"

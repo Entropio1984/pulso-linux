@@ -2,11 +2,12 @@
 # F0-4: /etc/resolv.conf del destino queda igual que antes de instalar,
 # termine como termine la --post-copia (notas 1.3, #66 del plan).
 #
-# Prueba resolv.sh (el prototipo que usa post-copia-anfitrion.sh) con las
-# tres formas en que puede venir resolv.conf en el destino (enlace,
-# archivo o ausente) y cuatro finales: éxito, error, cancelación (TERM) y
-# SIGKILL, que no corre el trap; ahí lo arregla el intento siguiente, que
-# empieza devolviendo lo que haya quedado.
+# Prueba resolv.sh, el prototipo para cuando la instalación baje paquetes
+# (los controladores de NVIDIA, fase 2), con las tres formas en que puede
+# venir resolv.conf en el destino (enlace, archivo o ausente) y cuatro
+# finales: éxito, error, cancelación (TERM) y SIGKILL, que no corre el
+# trap; ahí lo arregla el intento siguiente, que empieza devolviendo lo
+# que haya quedado.
 #
 # Corre como root en un contenedor de Void preparado con
 #   sh ci/preparar-void.sh bash
@@ -15,7 +16,7 @@ RAIZ=$(cd "$(dirname "$0")/../.." && pwd)
 # shellcheck source=comun.sh
 . "$RAIZ/pruebas/fase0/comun.sh"
 iniciar_prueba f0-4
-LIB=$RAIZ/pruebas/fase0/instalacion/resolv.sh
+LIB=$RAIZ/pruebas/fase0/resolv.sh
 
 ORIGEN=$(mktemp)
 echo "nameserver 192.0.2.53 # el de la live" > "$ORIGEN"
@@ -42,7 +43,7 @@ for tipo in enlace archivo ausente; do
 		archivo) echo "nameserver 198.51.100.1 # el del destino" > "$R/etc/resolv.conf" ;;
 		esac
 		antes=$(firma "$R")
-		# Lo mismo que post-copia-anfitrion.sh, con el chroot reemplazado
+		# Lo mismo que una --post-copia con red, con el chroot reemplazado
 		# por lo que pasa al final. (El paréntesis de afuera es para que
 		# bash no anuncie "Killed".)
 		(sh -c '

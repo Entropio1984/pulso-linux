@@ -1,7 +1,8 @@
 # shellcheck shell=sh
 # Red dentro del destino mientras instala (notas 1.3, #66 del plan).
-# Prototipo de la fase 0: lo usan post-copia-anfitrion.sh y la prueba
-# F0-4 (pruebas/fase0/f0-4-resolv.sh). Se carga con ".".
+# Prototipo de la fase 0 para cuando la instalación baje paquetes (los
+# controladores de NVIDIA, fase 2); lo revisa F0-4
+# (pruebas/fase0/f0-4-resolv.sh). Se carga con ".".
 #
 # resolv_poner RAIZ     guarda el /etc/resolv.conf del destino tal cual
 #                       (cp -P: puede ser un enlace) y pone el contenido

@@ -1,7 +1,7 @@
 """Qué se ve en la pantalla mientras arranca un equipo con pulso-plymouth.
 
-Lo usan F1-9 (../fase0/instalacion/qemu-instalado.py), F1-4 (f1-4-qemu.py)
-y F1-7 (f1-7-qemu.py). Sacan una captura tras otra desde afuera; aquí se
+Lo usan F1-4 (f1-4-qemu.py), F1-7 (f1-7-qemu.py) y F1-9, que va dentro de
+f1-10-qemu.py. Sacan una captura tras otra desde afuera; aquí se
 decide qué es cada una, se miden los tramos y se arma la hoja para mirarlos.
 """
 import time

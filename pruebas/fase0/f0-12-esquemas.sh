@@ -3,13 +3,12 @@
 # Calamares no se puede limitar del todo a ext4 (las opciones del .conf
 # valen para "borrar el disco"; el manual ofrece todo lo que kpmcore sabe
 # crear, y un grupo LVM que ya estaba en el disco se puede usar igual).
-# Por eso la --post-copia mira qué quedó (instalacion/esquema.sh) y, si
-# no es uno de los dos esquemas de la versión 1, desactiva el arranque de
-# prueba de un kernel nuevo y avisa.
+# Por eso, antes del arranque de prueba de un kernel nuevo (fase 3), se
+# mira qué quedó (esquema.sh): si no es uno de los dos esquemas de la
+# versión 1, esa función se desactiva y se avisa.
 #
 # Esta prueba arma cada esquema en discos de prueba (loop) y revisa lo
-# que contesta esquema(). Las instalaciones completas (instalar.sh)
-# revisan además que reconozca ext4 y ext4 + LUKS de verdad.
+# que contesta esquema(), también con ext4 y con ext4 + LUKS.
 #
 # Corre como root en un contenedor de Void preparado con
 #   sh ci/preparar-void.sh bash cryptsetup lvm2 btrfs-progs e2fsprogs dosfstools util-linux
@@ -18,8 +17,8 @@ RAIZ=$(cd "$(dirname "$0")/../.." && pwd)
 # shellcheck source=comun.sh
 . "$RAIZ/pruebas/fase0/comun.sh"
 iniciar_prueba f0-12
-# shellcheck source=instalacion/esquema.sh
-. "$RAIZ/pruebas/fase0/instalacion/esquema.sh"
+# shellcheck source=esquema.sh
+. "$RAIZ/pruebas/fase0/esquema.sh"
 
 # Sin udev en el contenedor: LVM y device-mapper crean los nodos solos.
 export DM_DISABLE_UDEV=1
