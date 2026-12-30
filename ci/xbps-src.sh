@@ -42,23 +42,8 @@ for d in "$RAIZ"/srcpkgs/*; do
 	cp -a "$d" "$VP/srcpkgs/$n"
 done
 
-# xbps-src usa el paquete que compiló Void solo si tiene la misma versión
-# que la plantilla. Si Void ya publicó otra, compila la dependencia desde la
-# fuente, y lo de Pulso sale enlazado con algo que nadie más tiene (pasó con
-# kpmcore el 30-12-2026). Por eso las plantillas de Void toman acá la
-# versión que está publicada hoy, sea más nueva o más vieja.
-xbps-checkvers -D "$VP" -s -f '%t %r %s' > "$REGISTROS/versiones.txt"
-while read -r n publicada plantilla; do
-	if [ "$publicada" = "?" ] || [ "$publicada" = "$plantilla" ] || [ -d "$RAIZ/srcpkgs/$n" ]; then
-		continue
-	fi
-	sed -i -e "0,/^version=/s|^version=.*|version=${publicada%_*}|" \
-		-e "0,/^revision=/s|^revision=.*|revision=${publicada##*_}|" "$VP/srcpkgs/$n/template"
-	echo "$n: la plantilla decía $plantilla y Void publica $publicada"
-done < "$REGISTROS/versiones.txt" > "$REGISTROS/plantillas-al-dia.txt"
-echo "::group::Plantillas puestas en la versión que Void publica hoy: $(wc -l < "$REGISTROS/plantillas-al-dia.txt")"
-cat "$REGISTROS/plantillas-al-dia.txt"
-echo "::endgroup::"
+# Las dependencias salen compiladas del repositorio de Void de hoy.
+bash "$RAIZ/ci/void-al-dia.sh" "$VP" "$VOID_ESPEJO/current/bootstrap" "$VOID_ESPEJO/current/nonfree"
 
 # Espejo y forma de chroot, como common/travis/{set_mirror,prepare}.sh.
 sed -i "s|https://repo-default.voidlinux.org|$VOID_ESPEJO|g" "$VP"/etc/xbps.d/*.conf

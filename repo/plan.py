@@ -118,8 +118,10 @@ def clave(huella_plantilla):
     todos los días, y conviene enterarse de que algo dejó de compilar."""
     with open(os.path.join(RAIZ, "config.env"), encoding="utf-8") as f:
         fijada = re.search(r"^VOID_PACKAGES_REV=(\S+)", f.read(), re.M)[1]
-    with open(os.path.join(RAIZ, "ci", "xbps-src.sh"), "rb") as f:
-        receta = f.read()
+    receta = b""
+    for guion in "xbps-src.sh", "void-al-dia.sh":
+        with open(os.path.join(RAIZ, "ci", guion), "rb") as f:
+            receta += f.read()
     rev = os.environ.get("PULSO_VOID_PACKAGES_REV") or fijada
     semana = time.strftime("%G-%V", time.gmtime())
     return hashlib.sha256("|".join([huella_plantilla, rev, semana]).encode() + receta).hexdigest()[:20]
@@ -224,7 +226,7 @@ def main():
             sys.exit(f"En {carpeta} no está {paquete}-{v}")
         if hay - suyos:
             sys.exit("No son de esta plantilla: " + " ".join(sorted(hay - suyos)) + ". xbps-src compiló una "
-                     "dependencia desde la fuente, y ci/xbps-src.sh tendría que evitarlo.")
+                     "dependencia desde la fuente, y ci/void-al-dia.sh tendría que evitarlo.")
         with open(os.path.join(carpeta, "plantilla.json"), "w", encoding="utf-8") as f:
             json.dump({"paquete": paquete, "version": v, "huella": huella(paquete), "archivos": archivos},
                       f, indent=1, sort_keys=True)

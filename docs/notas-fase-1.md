@@ -123,13 +123,13 @@ revisión:
   (`Staged`), no le llegan a nadie y termina bien. Lo mismo hace con una
   versión menor que la publicada. `repo/indice.sh` mira los tres casos y
   corta.
-- ✅ **`xbps-src` solo usa el paquete de Void si tiene la misma versión
-  que la plantilla.** En la fase 0 anotamos que alcanzaba con una mayor,
-  y no es así: Void publicó otra versión de kpmcore y la CI lo compiló
-  por su cuenta para `pulso-calamares`. Lo frenó `plan.py`, que no deja
-  pasar paquetes de otra plantilla. Ahora `ci/xbps-src.sh` pone las
-  plantillas de Void en la versión publicada ese día, y si aun así falta
-  algo, falla sin compilarlo.
+- ✅ **La revisión fijada de `void-packages` envejece en días.** `xbps-src`
+  usa el paquete compilado de Void solo si tiene la misma versión que la
+  plantilla (en la fase 0 anotamos que alcanzaba con una mayor, y no es
+  así), y corta si una biblioteca cambió de número. Las dos cosas
+  pasaron con kpmcore. Ahora `ci/void-al-dia.sh` pone las versiones y las
+  bibliotecas que Void publica ese día antes de compilar, y si aun así
+  falta algo, `xbps-src` falla sin compilarlo.
 - ✅ **`xbps-rindex -c` borra del índice** lo que no esté en la carpeta:
   no se usa al publicar por partes.
 - 📖 En un repositorio público son gratis los
