@@ -2,6 +2,7 @@
 [Default Applications]
 inode/directory=thunar.desktop
 text/plain=org.xfce.mousepad.desktop
+application/pdf=org.gnome.Evince.desktop
 text/html=firefox.desktop
 x-scheme-handler/http=firefox.desktop
 x-scheme-handler/https=firefox.desktop

@@ -7,12 +7,12 @@
 # respete.
 pkgname=pulso-base
 version=0.1.0
-revision=1
+revision=2
 # Lo que el sistema instalado necesita aunque también lo use el
 # instalador va nombrado aquí: si solo dependiera de él, se iría al
 # quitarlo (GRUB, cryptsetup, dosfstools...).
-depends="pulso-plymouth>=0.1.0 dracut zstd grub grub-i386-efi
- grub-x86_64-efi efibootmgr os-prober cryptsetup e2fsprogs dosfstools
+depends="pulso-plymouth>=0.1.0 pulso-grub>=0.1.0 dracut zstd grub
+ grub-i386-efi grub-x86_64-efi efibootmgr os-prober cryptsetup e2fsprogs dosfstools
  pciutils kmod util-linux kbd
  dbus elogind polkit NetworkManager chrony socklog-void snooze zramen
  earlyoom pipewire wireplumber alsa-pipewire libspa-bluetooth rtkit"

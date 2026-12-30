@@ -10,7 +10,7 @@ estado real de Void Linux y contra el código de Lázaro Linux.
   `alpine-desktop-setup` (PR #57), `lazaro-nubes`. El repositorio
   `pulso-linux` estaba vacío el 17-12-2026; la fase 0 empezó el
   19-12-2026 (PR 1).
-- **Estado:** fase 0 cerrada (29-12-2026); fase 1 en marcha. Revisión 3.10 (30-12-2026): **la pantalla de arranque definitiva y qué se ve si algo falla** (sección 18). Revisión 3.9 (30-12-2026): **lo que cambió al escribir `pulso-base` y XFCE** (sección 17). Revisión 3.8 (29-12-2026): **notas de la fase 1** (sección 16). Revisión 3.7 (29-12-2026): **el 470 exige `modeset=1` desde Linux 6.12, y NVIDIA y la vuelta sola pasan en la GT 740 real** (sección 15). Revisión 3.6 (23-12-2026): **la GT 740 real y la ISO que envejece** (sección 14). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
+- **Estado:** fase 0 cerrada (29-12-2026); fase 1 en marcha. Revisión 3.11 (30-12-2026): **la ISO Ligera** (sección 19). Revisión 3.10 (30-12-2026): **la pantalla de arranque definitiva y qué se ve si algo falla** (sección 18). Revisión 3.9 (30-12-2026): **lo que cambió al escribir `pulso-base` y XFCE** (sección 17). Revisión 3.8 (29-12-2026): **notas de la fase 1** (sección 16). Revisión 3.7 (29-12-2026): **el 470 exige `modeset=1` desde Linux 6.12, y NVIDIA y la vuelta sola pasan en la GT 740 real** (sección 15). Revisión 3.6 (23-12-2026): **la GT 740 real y la ISO que envejece** (sección 14). Revisión 3.5 (20-12-2026): **resultados de la segunda parte de la fase 0** (sección 13). Revisión 3.4 (20-12-2026): **resultados de la primera parte de la fase 0** (sección 12). Revisión 3.3 (20-12-2026): **pantalla de arranque con Plymouth** (sección 11). Revisión 3.2 (17-12-2026): **tres escritorios soportados, Plasma, XFCE y LXQt** (sección 10). la sección 8 dice qué cambió en la revisión 3; los detalles de implementación de la fase 0 están en [notas-fase-0.md](notas-fase-0.md) (sección 9 de este plan). Las filas afectadas ya están corregidas en su lugar.
 
 ---
 
@@ -147,7 +147,7 @@ La tabla de la especificación está desactualizada. Lo que hay hoy en Void:
 | 54 | Candado abierto en modo `"a"`; `PULSO_LOCK_HELD=1` | **[corregido en rev. 3]** Modo añadir, sí (corrección respecto a Lázaro: usar `8>>`, no `8>`). Pero **no `PULSO_LOCK_HELD`**: el proceso que tiene el candado **le pasa el descriptor abierto** al hijo (un `flock` sobre el mismo descriptor heredado no se bloquea). Además, `pulso-updater` detecta el candado **propio de xbps** (`/var/db/xbps/lock`: xbps espera y escribe "package database locked, waiting...") y lo muestra como "otro programa está instalando". | Una variable de entorno es una puerta para saltarse el candado, y además `pkexec` limpia el entorno: no llegaría. Comportamiento del candado de xbps leído en `lib/pkgdb.c`. |
 | 55 | Bajar privilegios con `su -s /bin/sh usuario` | **[mejora]** `setpriv --reuid --regid --init-groups` con `env -i` y `HOME`, `USER`, `LOGNAME`, `PATH` puestos a mano, o un hijo con `os.setresuid` y entorno limpio. **Identidad real** (rev. 3): el UID sale solo de `PKEXEC_UID` (respaldo `SUDO_UID`/`DOAS_USER` únicamente si el proceso no vino de `pkexec`), y se valida que es numérico, distinto de 0 y que existe en `/etc/passwd`. | `setpriv` no limpia el entorno. |
 | 56 | Firma con `xbps-rindex` | **[corregido en rev. 3.8]** Se firma **cada paquete** (`xbps-rindex --sign-pkg`). El índice **no lleva firma**: `--sign` solo escribe en él la clave pública y quién firma (probado); lo protege HTTPS. xbps corre siempre con la entrada cerrada, porque con una línea vacía acepta una clave desconocida. La clave pública `/var/db/xbps/keys/<huella>.plist` va en `pulso-base` y, además (rev. 2), **copiada dentro de la imagen live y en el sistema destino antes del primer `xbps-install`**. | Si no, xbps se detiene pidiendo confirmar la huella en la terminal en la primera instalación. |
-| 57 | ISO con `void-mklive` en GitHub Actions | **[mejora]** Contenedor de Void en modo `--privileged`, con prueba de humo en la fase 0. **Firma separada** (rev. 3): la compilación y las pruebas corren sin claves; un trabajo aparte, en un *environment* protegido de GitHub y solo en `main` o etiquetas, **descarga los artefactos y solo firma y publica**, sin ejecutar código del repositorio compilado. Nunca `pull_request_target`. | Hoy Lázaro pasa `LAZARO_APK_KEY` al mismo trabajo que compila (limitado a `main`): mejor separarlo desde el principio en Pulso. |
+| 57 | ISO con `void-mklive` en GitHub Actions | **[corregido en rev. 3.11]** La arma un guion propio, `iso/construir.sh` (sección 19). **[mejora]** Contenedor de Void en modo `--privileged`, con prueba de humo en la fase 0. **Firma separada** (rev. 3): la compilación y las pruebas corren sin claves; un trabajo aparte, en un *environment* protegido de GitHub y solo en `main` o etiquetas, **descarga los artefactos y solo firma y publica**, sin ejecutar código del repositorio compilado. Nunca `pull_request_target`. | Hoy Lázaro pasa `LAZARO_APK_KEY` al mismo trabajo que compila (limitado a `main`): mejor separarlo desde el principio en Pulso. |
 | 58 | Edición Completa "con drivers propietarios" | **[aclaración]** `nvidia*`, `broadcom-wl-dkms` e `intel-ucode` sí se pueden redistribuir (están en `nonfree`, no son `restricted`). `hplip-plugin` y `b43-firmware` **no**. La Completa pesa más de 2 GB: no cabe en una *release* de GitHub; usar SourceForge, como Lázaro. | |
 | 59 | (no estaba) | **[falta]** Regla equivalente a la de `CLAUDE.md` de Lázaro: todo cambio en la instalación que los equipos ya instalados también necesitan va con su arreglo en `pulso-fixes`, en el mismo PR, y una prueba lo comprueba. | En un sistema *rolling* es todavía más importante que en Alpine. |
 | 60 | (no estaba) | **[decidido, rev. 2]** **Sin edición de 32 bits en la versión 1.** | Lázaro sobre Alpine ya cubre mejor los equipos de 32 bits; i686 en Void duplicaría la CI sin `multilib` ni NVIDIA moderna. |
@@ -202,7 +202,7 @@ La tabla de la especificación está desactualizada. Lo que hay hoy en Void:
 ### 2.3 Instalación
 
 ```
-ISO live (void-mklive, SquashFS zstd, zram live, modo gráfico seguro)
+ISO live (iso/construir.sh, SquashFS zstd, zram live, modo gráfico seguro)
    │
    ├─ Calamares (Qt) ───────┐
    └─ instalador de texto ──┴─► 1. particionar  2. copiar (unpackfs)
@@ -810,3 +810,29 @@ El detalle está en la sección 4 de
   montar o no aparece: antes, esa consola quedaba detrás de la animación.
 - **Fase 1, instalador:** el menú del sistema instalado lleva una entrada
   "modo gráfico seguro", porque ese aviso manda a elegirla.
+
+## 19. Revisión 3.11: la ISO Ligera (30-12-2026)
+
+El detalle está en la sección 4 de
+[notas-fase-1.md](notas-fase-1.md).
+
+- **#57, cómo se hace:** con un guion propio y no con `void-mklive`. Con
+  él, el usuario de la live, sus permisos y su inicio automático quedaban
+  en la imagen que después se copia al disco, y había que borrarlos uno
+  por uno (#25b). Ahora se escriben en la memoria en cada arranque: en lo
+  que se copia nunca existieron.
+- **El menú** es GRUB en BIOS y en UEFI, el mismo del equipo instalado. En
+  tres idiomas, con dos ayudas nuevas: comprobar si la memoria USB quedó
+  bien grabada, y probar la RAM.
+- **Copiar a la memoria** muestra cuánto falta y avisa cuándo se puede
+  sacar la memoria USB. Si la RAM no alcanza, sigue desde la memoria USB.
+- **UEFI de 32 bits:** la ISO también arranca ahí. Son equipos de 64 bits
+  de 2012 a 2015 con el firmware de 32.
+- **#62, tamaño:** la primera armada con Void de verdad pesa 1.429 MiB,
+  casi mil menos que la de la fase 0. El visor de PDF es Evince, el más
+  liviano de los que no traen WebKit (9 MiB).
+- **Sin dónde dibujar la animación** (una BIOS sin controlador de video,
+  como la GT 740), la consola avisa que Pulso está arrancando y, con el
+  disco cifrado, dónde escribir la clave. Antes quedaba en negro.
+- **Pruebas:** la CI arranca la misma ISO que se publica, sin agregarle
+  nada, como DVD, como memoria USB y desde Ventoy.

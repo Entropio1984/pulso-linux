@@ -277,10 +277,47 @@ fun volver_al_ciclo ()
   }
 Plymouth.SetDisplayNormalFunction(volver_al_ciclo);
 
+# --- La copia a la memoria ----------------------------------------------------
+# Solo en la ISO, cuando se elige en el menú: una línea en el lugar del
+# campo, que se llena de 0 a 100. La mueve "plymouth system-update".
+BARRA_ANCHO = 440;
+barra_abierta = 0;
+fun mostrar_avance (avance)
+  {
+    if (!barra_abierta)
+      {
+        global.barra = Sprite();
+        global.barra_llena = Sprite();
+        global.punto_vacio = Image("barra.png");
+        global.punto_lleno = Image("barra-llena.png");
+        barra_abierta = 1;
+      }
+    ancho = Math.Int(BARRA_ANCHO * k + 0.5);
+    lleno = Math.Int(ancho * avance / 100);
+    if (lleno >= ancho || lleno < 1)
+      {
+        barra.SetOpacity(0);
+        barra_llena.SetOpacity(0);
+        return;
+      }
+    alto = Math.Max(Math.Int(4 * k + 0.5), 2);
+    x = Math.Int(cx - ancho / 2);
+    y = Math.Int(cy + CAMPO_Y * k - alto / 2);
+    barra.SetImage(punto_vacio.Scale(ancho, alto));
+    barra.SetPosition(x, y, 10);
+    barra.SetOpacity(1);
+    barra_llena.SetImage(punto_lleno.Scale(lleno, alto));
+    barra_llena.SetPosition(x, y, 11);
+    barra_llena.SetOpacity(1);
+  }
+Plymouth.SetSystemUpdateFunction(mostrar_avance);
+
 # Al cerrar, la última imagen queda en pantalla: el logo solo, en reposo.
 fun cerrar ()
   {
     apagar_ciclo();
+    if (barra_abierta)
+        mostrar_avance(100);
     if (campo_abierto)
       {
         poner_campo(0, 0, 0, 0);

@@ -1,0 +1,43 @@
+# Template file for 'pulso-live'
+#
+# Lo que solo sirve en el sistema en vivo (docs/notas-fase-1.md, sección 4).
+# El instalador lo quita con una orden, y con él se van Calamares y las
+# bibliotecas que nadie más usa. Por eso lo que también necesita un equipo
+# instalado cuelga de pulso-base.
+#
+# Lo que va en archivos no molesta si alguien lo deja puesto. El usuario, sus
+# permisos y el inicio automático los escribe "preparar" en cada arranque, y
+# quedan en la memoria: en la imagen que se copia al disco no existen.
+pkgname=pulso-live
+version=0.1.0
+revision=1
+depends="pulso-base>=0.1.0_2 pulso-calamares device-mapper sudo shadow
+ libnotify"
+short_desc="Pulso Linux live session"
+maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/Entropio1984/pulso-linux"
+
+do_install() {
+	local f
+
+	vinstall ${FILESDIR}/00-pulso-live.sh 644 etc/runit/core-services
+	for f in preparar avisar-copia textos-arranque; do
+		vinstall ${FILESDIR}/$f 755 usr/libexec/pulso-live
+	done
+	for f in ${FILESDIR}/idiomas/*.po; do
+		vinstall "$f" 644 usr/share/pulso/idiomas/pulso-live
+	done
+	vmkdir usr/lib/dracut/modules.d
+	vcopy "${FILESDIR}/dracut/92pulso-live" usr/lib/dracut/modules.d
+
+	# Que no se suspenda ni apague la pantalla: una instalación larga
+	# quedaría a la mitad, y al despertar puede no encontrar la memoria USB.
+	vinstall ${FILESDIR}/logind.conf 644 etc/elogind/logind.conf.d 60-pulso-live.conf
+	vinstall ${FILESDIR}/sleep.conf 644 etc/elogind/sleep.conf.d 60-pulso-live.conf
+	vinstall ${FILESDIR}/xdg.sh 644 etc/profile.d 60-pulso-live-xdg.sh
+	for f in ${FILESDIR}/xfconf/*.xml; do
+		vinstall "$f" 644 etc/xdg/pulso-live/xfce4/xfconf/xfce-perchannel-xml
+	done
+	vinstall ${FILESDIR}/pulso-live-copia.desktop 644 etc/xdg/autostart
+}

@@ -1,0 +1,29 @@
+# Los programas de la persona en la ISO Ligera. El sistema lo traen
+# base-system, pulso-desktop-xfce y pulso-live (iso/construir.sh).
+#
+# Van sueltos y no como dependencias de un paquete de Pulso: así cada quien
+# desinstala lo que no quiere, y quitar pulso-live al instalar no se lleva
+# ninguno.
+#
+# Cada "## nombre" abre un grupo: medir.py dice cuánto agrega cada uno.
+
+## Kernel de respaldo
+linux-lts
+
+## Firefox
+firefox firefox-i18n-es-ES firefox-i18n-pt-BR
+
+## Videos y música
+mpv
+
+## Textos, imágenes, calculadora y capturas
+mousepad ristretto galculator xfce4-screenshooter
+
+## Documentos PDF
+evince
+
+## Archivos comprimidos
+xarchiver thunar-archive-plugin zip unzip 7zip
+
+## Memorias USB, discos de Windows y carpetas de red
+exfatprogs ntfs-3g gvfs-smb

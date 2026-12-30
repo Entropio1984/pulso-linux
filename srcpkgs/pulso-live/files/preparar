@@ -1,0 +1,71 @@
+#!/bin/sh
+# Prepara el sistema en vivo: el idioma y el teclado que se eligieron en el
+# menú, la hora, el usuario y su inicio automático. Corre en cada arranque,
+# en la etapa 1 de runit (core-services, 00-pulso-live.sh).
+#
+# Todo lo que escribe queda en la memoria. El instalador copia la imagen
+# original (/run/rootfsbase), donde nada de esto existe: no hay usuario ni
+# permisos de la live que limpiar en el equipo instalado.
+
+palabra() { # la palabra "$1=..." de la línea del kernel
+	# shellcheck disable=SC2013 # palabras, no líneas
+	for p in $(cat /proc/cmdline); do
+		case $p in "$1="*) echo "${p#*=}" ;; esac
+	done | tail -n 1
+}
+
+# --- Idioma, teclado y hora ----------------------------------------------------
+case $(palabra pulso.idioma) in
+	en) LANG=en_US.UTF-8 consola=us xorg=us zona=UTC ;;
+	pt) LANG=pt_BR.UTF-8 consola=br-abnt2 xorg=br zona=America/Sao_Paulo ;;
+	*) LANG=es_CO.UTF-8 consola=la-latin1 xorg=latam zona=America/Bogota ;;
+esac
+export LANG
+echo "LANG=$LANG" > /etc/locale.conf
+printf 'KEYMAP=%s\nTIMEZONE=%s\n' "$consola" "$zona" >> /etc/rc.conf
+mkdir -p /etc/X11/xorg.conf.d
+cat > /etc/X11/xorg.conf.d/00-keyboard.conf <<FIN
+Section "InputClass"
+	Identifier "teclado"
+	MatchIsKeyboard "on"
+	Option "XkbLayout" "$xorg"
+EndSection
+FIN
+# El reloj del equipo no se toca: con Windows guarda la hora local, y
+# corregirlo aquí le cambiaría la hora a Windows.
+sed -i 's/^rtcsync/#&/' /etc/chrony.conf
+
+# --- Usuario ---------------------------------------------------------------------
+# shellcheck disable=SC2034 # la usa texto.sh
+TEXTOS=pulso-live
+# shellcheck source=../../pulso-base/files/texto.sh
+. /usr/share/pulso/texto.sh
+# La clave es "pulso". Se ve en la pantalla de inicio y en las consolas,
+# para quien cierre la sesión o entre en modo de texto.
+grupos=wheel
+for g in audio video input optical storage scanner lp network; do
+	! grep -q "^$g:" /etc/group || grupos=$grupos,$g
+done
+# shellcheck disable=SC2016 # es una clave cifrada, no variables
+useradd -m -c "Pulso ($(_ 'clave pulso'))" -G "$grupos" -s /bin/bash \
+	-p '$6$pulsolinux$M7RYztmeB/oPFgJeKSj1bplJ8Tuy1pPJFg03wMrGPoy27gaSr93xK0A5A1QTK1yBT85MbLh/TCi7G/crvcm4M.' pulso
+printf 'pulso ALL=(ALL:ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/pulso-live
+chmod 440 /etc/sudoers.d/pulso-live
+cat > /etc/polkit-1/rules.d/10-pulso-live.rules <<'FIN'
+polkit.addRule(function (action, subject) {
+	if (subject.user == "pulso") return polkit.Result.YES;
+});
+FIN
+mkdir -p /etc/lightdm/lightdm.conf.d
+printf '[Seat:*]\nautologin-user=pulso\nautologin-user-timeout=0\n' \
+	> /etc/lightdm/lightdm.conf.d/60-pulso-live.conf
+printf '%s\n\n' "$(_ 'Usuario: pulso    Clave: pulso')" >> /etc/issue
+
+# --- Memoria y tareas ------------------------------------------------------------
+# Todo lo que se escribe va a la memoria: la zram puede ser más grande que
+# en un equipo instalado.
+[ ! -e /etc/pulso/memoria.conf ] ||
+	printf 'ZRAM_TAMANO=100\nZRAM_TOPE=8192\n' >> /etc/pulso/memoria.conf
+# Los discos son de otros sistemas, y no hay nada viejo que limpiar.
+rm -f /etc/runit/runsvdir/default/pulso-trim /etc/runit/runsvdir/default/pulso-cleanup
+[ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id

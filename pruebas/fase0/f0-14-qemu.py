@@ -12,7 +12,6 @@ Necesita mtools y dosfstools para la memoria de prueba; los casos
 "ventoy", grub-mkrescue con los módulos de i386-pc; el de UEFI, OVMF.
 """
 import argparse
-import importlib.util
 import os
 import re
 import shutil
@@ -21,9 +20,8 @@ import sys
 import time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-_spec = importlib.util.spec_from_file_location("f0_1", os.path.join(AQUI, "f0-1-qemu.py"))
-f0_1 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(f0_1)
+sys.path.insert(0, os.path.join(AQUI, "..", "fase1"))
+import maquina  # noqa: E402
 
 # En BIOS, la tarjeta de QEMU va sin EDID: la GT 740 no lo entrega por
 # HDMI y es lo que dejaba GRUB en 640x480.
@@ -134,9 +132,8 @@ def main():
 
     serie_sock = os.path.join(tmp, "serie.sock")
     qmp_sock = os.path.join(tmp, "qmp.sock")
-    kvm = os.access("/dev/kvm", os.R_OK | os.W_OK)
     cmd = ["qemu-system-x86_64", "-machine", "q35", "-m", "2560", "-smp", "2",
-           "-accel", "kvm" if kvm else "tcg", "-cpu", "host" if kvm else "max",
+           *maquina.procesador(maquina.hay_kvm()),
            "-display", "none",
            "-nic", "user,model=virtio-net-pci",
            "-device", "qemu-xhci",
@@ -156,14 +153,7 @@ def main():
         cmd += ["-cdrom", a.iso, "-boot", "d"]
         menu = 8
     if caso["carga"] == "uefi":
-        codigo = f0_1.primero_que_exista(f0_1.OVMF_CODIGO)
-        variables = f0_1.primero_que_exista(f0_1.OVMF_VARIABLES)
-        if not comprobar(bool(codigo and variables), "OVMF está instalado"):
-            return 1
-        copia = os.path.join(tmp, "OVMF_VARS.fd")
-        shutil.copy(variables, copia)
-        cmd += ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={codigo}",
-                "-drive", f"if=pflash,format=raw,unit=1,file={copia}"]
+        cmd += maquina.uefi(tmp)
         menu = 15
     if caso["espera"] is not None:
         cmd += ["-fw_cfg", f"name=opt/pulso/espera,string={caso['espera']}"]
@@ -171,8 +161,8 @@ def main():
     qemu = subprocess.Popen(cmd, stdout=open(os.path.join(a.salida, "qemu.txt"), "w"),
                             stderr=subprocess.STDOUT)
     try:
-        serie = f0_1.Serie(serie_sock, os.path.join(a.salida, "serie.log"))
-        qmp = f0_1.Qmp(qmp_sock)
+        serie = maquina.Serie(serie_sock, os.path.join(a.salida, "serie.log"))
+        qmp = maquina.Qmp(qmp_sock)
         time.sleep(menu)
         for _ in range(POSICION[modo]):
             tecla("down")

@@ -6,7 +6,7 @@
 # paquete, desde el isotipo del kit de marca, que va sin cambios.
 pkgname=pulso-plymouth
 version=0.1.0
-revision=1
+revision=2
 hostmakedepends="python3-numpy python3-Pillow"
 depends="plymouth dracut kbd util-linux"
 short_desc="Pulso Linux boot screen"
@@ -15,12 +15,13 @@ license="GPL-3.0-or-later"
 homepage="https://github.com/Entropio1984/pulso-linux"
 
 do_build() {
-	python3 "${FILESDIR}/generar.py" "${FILESDIR}/isotipo.png" tema
+	python3 "${FILESDIR}/generar.py" "${FILESDIR}/isotipo.png" tema espera.png
 }
 
 do_install() {
 	vmkdir usr/share/plymouth/themes/pulso
 	vcopy "tema/*" usr/share/plymouth/themes/pulso
+	vinstall espera.png 644 usr/share/pulso
 	vinstall "${FILESDIR}/pulso.plymouth" 644 usr/share/plymouth/themes/pulso
 
 	vmkdir usr/lib/dracut/modules.d

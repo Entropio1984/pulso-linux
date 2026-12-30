@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Resumen de tamaños de la ISO de prueba (F0-15), en Markdown.
+"""F1-6: qué pesa la ISO Ligera, en Markdown.
 
-Lee lo que dejaron iso/construir.sh e iso/analizar-rootfs.sh en el
-directorio del informe (base de datos de paquetes de la live, tamaños de
-la ISO y de la SquashFS, comparación de compresores) y la lista de
-paquetes por grupos (iso/paquetes-ligera.txt).
+Lee lo que dejó iso/construir.sh en la carpeta del informe y la lista de
+programas por grupos (iso/ligera.txt). Termina mal si la ISO pasa del
+límite, o si quitar pulso-live al instalar se llevaría un programa de la
+persona.
 
 Para cada grupo calcula lo que agrega por sí solo: los paquetes que
-dejarían de instalarse si se quitara el grupo (los que solo él trae,
-directa o indirectamente). Es lo que se ahorraría al sacarlo de la
-Ligera. Los tamaños comprimidos de cada grupo son una estimación: se
-reparte el tamaño real de la SquashFS en proporción al tamaño instalado.
+dejarían de instalarse sin él. Los tamaños comprimidos son una estimación:
+se reparte el de la SquashFS en proporción al tamaño instalado.
 """
 import argparse
 import glob
@@ -59,12 +57,8 @@ def carpetas_initrd(ruta):
     """Suma el listado de lsinitrd por carpeta: firmware por fabricante,
     módulos por subsistema y el resto por los dos primeros niveles.
     Los tamaños son los de dentro del initrd, sin comprimir."""
-    try:
-        f = open(ruta, encoding="utf-8", errors="replace")
-    except OSError:
-        return None
     sumas = {}
-    with f:
+    with open(ruta, encoding="utf-8", errors="replace") as f:
         for linea in f:
             c = linea.split(None, 8)
             if len(c) < 9 or not c[0].startswith("-") or not c[4].isdigit():
@@ -81,20 +75,40 @@ def carpetas_initrd(ruta):
     return sumas
 
 
+def tabla(titulo, columnas, filas):
+    print(f"\n### {titulo}\n")
+    print("| " + " | ".join(columnas) + " |")
+    print("|" + "|".join("---" if i == 0 else "---:" for i in range(len(columnas))) + "|")
+    for fila in filas:
+        print("| " + " | ".join(str(c) for c in fila) + " |")
+
+
+def mib(b, decimales=0):
+    return f"{b / MIB:,.{decimales}f}"
+
+
+def dry_run(ruta, acciones):
+    """Lo que dice xbps que haría: {paquete: (instalado, por bajar)}."""
+    filas = {}
+    for linea in leer(ruta, "").splitlines():
+        c = linea.split()
+        if len(c) >= 6 and c[1] in acciones and c[4].isdigit() and c[5].isdigit():
+            filas[nombre_de_patron(c[0])] = (int(c[4]), int(c[5]))
+    return filas
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--informe", required=True)
-    ap.add_argument("--paquetes", required=True)
+    ap.add_argument("--programas", required=True)
     ap.add_argument("--limite", type=int, required=True)
     a = ap.parse_args()
+    informe = lambda nombre: os.path.join(a.informe, nombre)
 
-    bases = glob.glob(os.path.join(a.informe, "pkgdb-*.plist"))
-    if not bases:
-        print("No está la base de datos de paquetes de la live.")
-        return 1
-    with open(bases[0], "rb") as f:
+    with open(glob.glob(informe("pkgdb-*.plist"))[0], "rb") as f:
         pkgdb = plistlib.load(f)
     paquetes = {k: v for k, v in pkgdb.items() if isinstance(v, dict) and "pkgver" in v}
+    tamanos = {k: int(v) for k, v in (linea.split() for linea in leer(informe("tamanos.txt")).splitlines())}
 
     provee = {}
     for nombre, d in paquetes.items():
@@ -103,139 +117,99 @@ def main():
 
     def resolver(patron):
         n = nombre_de_patron(patron)
-        if n in paquetes:
-            return n
-        return provee.get(n)
+        return n if n in paquetes else provee.get(n)
 
-    deps = {}
-    for nombre, d in paquetes.items():
-        deps[nombre] = {r for r in (resolver(p) for p in d.get("run_depends", []) or []) if r}
+    deps = {nombre: {r for r in map(resolver, d.get("run_depends", []) or []) if r}
+            for nombre, d in paquetes.items()}
 
     def alcanzables(raices):
         vistos, pila = set(), [r for r in raices if r in paquetes]
         while pila:
             p = pila.pop()
-            if p in vistos:
-                continue
-            vistos.add(p)
-            pila.extend(deps.get(p, ()))
+            if p not in vistos:
+                vistos.add(p)
+                pila.extend(deps.get(p, ()))
         return vistos
 
     def tam(conjunto):
         return sum(int(paquetes[p].get("installed_size", 0)) for p in conjunto)
 
-    grupos = grupos_de(a.paquetes)
+    grupos = grupos_de(a.programas)
     pedidos = {p for lista in grupos.values() for p in lista}
-    # Raíces: lo instalado a pedido (no como dependencia). Lo que no está
-    # en la lista lo agregó void-mklive (base-system, linux, initramfs).
-    raices = {n for n, d in paquetes.items() if not d.get("automatic-install", False)}
-    grupos_raiz = dict(grupos)
-    grupos_raiz["Base de void-mklive (base-system, linux, initramfs)"] = sorted(raices - pedidos)
-    todos = alcanzables(raices)
-    total_instalado = tam(todos)
+    for p in ("base-system", "pulso-desktop-xfce", "pulso-live"):
+        grupos[p] = [p]
+    todos = alcanzables(p for lista in grupos.values() for p in lista)
+    proporcion = tamanos["squashfs"] / tam(todos)
+    fallas = []
 
-    iso = int(leer(os.path.join(a.informe, "tamano-iso.txt"), "0"))
-    sqfs = int(leer(os.path.join(a.informe, "tamano-squashfs.txt"), "0"))
-    raiz = int(leer(os.path.join(a.informe, "tamano-rootfs.txt"), "0"))
-    proporcion = sqfs / total_instalado if total_instalado else 0
+    iso = tamanos["iso"]
+    print("## F1-6: tamaño de la ISO Ligera\n")
+    print(f"- ISO: **{mib(iso)} MiB** de {mib(a.limite)}; quedan {mib(a.limite - iso)}.")
+    print(f"- El sistema: {mib(tamanos['squashfs'])} MiB comprimido, {mib(tamanos['raiz'])} "
+          f"instalado, {len(paquetes)} paquetes.")
+    print(f"- Lo que lee el menú para arrancar: kernel de {mib(tamanos['vmlinuz'])} MiB e "
+          f"initramfs de {mib(tamanos['initrd'])}.")
+    if iso > a.limite:
+        fallas.append(f"la ISO pesa {mib(iso)} MiB y el límite es de {mib(a.limite)}")
 
-    print("## F0-15: tamaño de la ISO de prueba (candidata a Ligera)\n")
-    estado = "dentro" if iso <= a.limite else "**fuera**"
-    print(f"- ISO: **{iso / MIB:,.0f} MiB**, {estado} del presupuesto de "
-          f"{a.limite / MIB:,.0f} MiB (margen {(a.limite - iso) / MIB:,.0f} MiB).")
-    print(f"- SquashFS (zstd): {sqfs / MIB:,.0f} MiB; raíz sin comprimir: "
-          f"{raiz / MIB:,.0f} MiB; {len(paquetes)} paquetes instalados.")
-    comps = leer(os.path.join(a.informe, "compresores.txt"), "")
-    if comps:
-        medidas = {}
-        for linea in comps.splitlines():
-            c, b, s = linea.split()
-            medidas[c] = (int(b), int(s))
-        if "zstd" in medidas and "xz" in medidas:
-            z, x = medidas["zstd"][0], medidas["xz"][0]
-            print(f"- Misma raíz recomprimida: zstd {z / MIB:,.0f} MiB "
-                  f"({medidas['zstd'][1]} s), xz {x / MIB:,.0f} MiB "
-                  f"({medidas['xz'][1]} s); xz ahorraría {(z - x) / MIB:,.0f} MiB.")
-    segs = leer(os.path.join(a.informe, "segundos-mklive.txt"))
-    if segs:
-        print(f"- void-mklive tardó {int(segs) // 60} min {int(segs) % 60} s.")
-
-    print("\n### Lo que agrega cada grupo por sí solo\n")
-    print("| Grupo | Paquetes propios | Instalado (MiB) | Comprimido estimado (MiB) |")
-    print("|---|---:|---:|---:|")
     filas = []
-    for g, lista in grupos_raiz.items():
-        otras = set()
-        for h, l2 in grupos_raiz.items():
-            if h != g:
-                otras.update(l2)
-        propios = todos - alcanzables(otras & raices)
+    for g, lista in grupos.items():
+        sin = alcanzables(p for h, otra in grupos.items() if h != g for p in otra)
+        propios = todos - sin
         filas.append((tam(propios), g, len(propios)))
-    for t, g, n in sorted(filas, reverse=True):
-        print(f"| {g} | {n} | {t / MIB:,.0f} | {t * proporcion / MIB:,.0f} |")
-    compartido = total_instalado - sum(f[0] for f in filas)
-    print(f"| Compartido entre grupos | | {compartido / MIB:,.0f} | "
-          f"{compartido * proporcion / MIB:,.0f} |")
+    compartido = tam(todos) - sum(f[0] for f in filas)
+    tabla("Lo que agrega cada grupo por sí solo",
+          ("Grupo", "Paquetes", "Instalado (MiB)", "Comprimido, estimado (MiB)"),
+          [(g, n, mib(t), mib(t * proporcion)) for t, g, n in sorted(filas, reverse=True)]
+          + [("Compartido entre grupos", "", mib(compartido), mib(compartido * proporcion))])
 
-    # Quién trae cada paquete grande: los que dependen de él directamente
-    # y los pedidos de la lista (o de void-mklive) que lo arrastran.
+    filas = []
+    for ruta in sorted(glob.glob(informe("agregaria-*.txt"))):
+        hace_falta = dry_run(ruta, ("install", "update"))
+        filas.append((os.path.basename(ruta)[len("agregaria-"):-len(".txt")], len(hace_falta),
+                      mib(sum(t[0] for t in hace_falta.values())),
+                      mib(sum(t[1] for t in hace_falta.values()), 1)))
+    tabla("Lo que agregaría lo que todavía no va",
+          ("Qué", "Paquetes", "Instalado (MiB)", "Para bajar (MiB)"), filas)
+
+    # Lo que se va al terminar de instalar, con pulso-live.
+    se_va = {nombre_de_patron(linea.split()[0]) for linea in leer(informe("se-va.txt"), "").splitlines()
+             if len(linea.split()) > 1 and linea.split()[1] == "remove"}
+    print(f"\nAl instalar se van con pulso-live {len(se_va)} paquetes, {mib(tam(se_va & set(paquetes)))} "
+          f"MiB: {', '.join(sorted(se_va))}.")
+    if "pulso-live" not in se_va:
+        fallas.append("xbps no pudo decir qué se va con pulso-live")
+    perdidos = se_va & (pedidos | alcanzables(["base-system", "pulso-desktop-xfce"]))
+    if perdidos:
+        fallas.append(f"con pulso-live se irían programas de la persona: {', '.join(sorted(perdidos))}")
+    faltan = sorted(p for p in pedidos if p not in paquetes)
+    if faltan:
+        fallas.append(f"no quedaron instalados: {', '.join(faltan)}")
+
     inversas = {}
     for p, ds in deps.items():
         for d in ds:
             inversas.setdefault(d, set()).add(p)
-    cierres = {r: alcanzables([r]) for r in raices}
 
     def corta(nombres, n=3):
         nombres = sorted(nombres)
-        if len(nombres) <= n:
-            return ", ".join(nombres) or "—"
-        return ", ".join(nombres[:n]) + f" (+{len(nombres) - n})"
+        return (", ".join(nombres[:n]) or "—") + (f" (+{len(nombres) - n})" if len(nombres) > n else "")
 
-    print("\n### Los 25 paquetes más grandes\n")
-    print("| Paquete | Instalado (MiB) | Depende de él | Lo traen (pedidos) |")
-    print("|---|---:|---|---|")
-    for n in sorted(todos, key=lambda p: -int(paquetes[p].get("installed_size", 0)))[:25]:
-        traen = [r for r, c in cierres.items() if n in c and r != n]
-        if n in raices:
-            traen.append("(pedido)")
-        print(f"| {paquetes[n]['pkgver']} | {int(paquetes[n].get('installed_size', 0)) / MIB:,.1f} "
-              f"| {corta(inversas.get(n, ()))} | {corta(traen)} |")
+    tabla("Los 25 paquetes más grandes", ("Paquete", "Instalado (MiB)", "Depende de él"),
+          [(paquetes[n]["pkgver"], mib(int(paquetes[n].get("installed_size", 0)), 1),
+            corta(inversas.get(n, ())))
+           for n in sorted(todos, key=lambda p: -int(paquetes[p].get("installed_size", 0)))[:25]])
+    tabla("Firmware, las 15 carpetas más grandes", ("Carpeta", "MiB"),
+          [reversed(linea.split(None, 1)) for linea in leer(informe("firmware.txt"), "").splitlines()[:15]])
+    tabla("Dentro del initramfs, sin comprimir", ("Carpeta", "MiB"),
+          [(clave, mib(b, 1)) for clave, b in
+           sorted(carpetas_initrd(informe("initrd-lista.txt")).items(), key=lambda kv: -kv[1])[:15]])
 
-    firmware = leer(os.path.join(a.informe, "du-firmware.txt"), "")
-    if firmware:
-        print("\n### Firmware por carpeta (MiB sin comprimir, las 20 más grandes)\n")
-        print("| Carpeta | MiB |")
-        print("|---|---:|")
-        for linea in firmware.splitlines()[:20]:
-            mb, carpeta = linea.split(None, 1)
-            print(f"| {carpeta} | {mb} |")
-
-    def tamano(nombre):
-        v = leer(os.path.join(a.informe, f"tamano-initrd-{nombre}.txt"))
-        return int(v) if v and v.isdigit() else None
-
-    t_iso = tamano("iso")
-    if t_iso:
-        print("\n### Initrd de la live\n")
-        print(f"- Como lo hace void-mklive (`dracut -N`, sin hostonly): **{t_iso / MIB:,.0f} MiB**.")
-        for nombre, texto in (("sin-red", "Sin los módulos de red (la live no arranca por red)"),
-                              ("sin-red-ni-nouveau", "Sin red y sin nouveau")):
-            t_otro = tamano(nombre)
-            if t_otro:
-                print(f"- {texto}: {t_otro / MIB:,.0f} MiB (ahorra {(t_iso - t_otro) / MIB:,.0f} MiB).")
-            else:
-                print(f"- {texto}: no se pudo medir.")
-        sumas = carpetas_initrd(os.path.join(a.informe, "initrd-iso-lista.txt"))
-        if sumas:
-            print("\n| Dentro del initrd de la ISO (sin comprimir) | MiB |")
-            print("|---|---:|")
-            for clave, b in sorted(sumas.items(), key=lambda kv: -kv[1])[:15]:
-                print(f"| {clave} | {b / MIB:,.1f} |")
-
-    faltan = sorted(p for p in pedidos if p not in paquetes)
-    if faltan:
-        print(f"\nPedidos que no quedaron instalados: {', '.join(faltan)}")
-    return 0
+    print()
+    for f in fallas:
+        print(f"**NO PASA:** {f}.")
+        print(f"::error title=F1-6::{f}", file=sys.stderr)
+    return 1 if fallas else 0
 
 
 if __name__ == "__main__":

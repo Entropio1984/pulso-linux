@@ -1,0 +1,36 @@
+# Template file for 'pulso-grub'
+#
+# El menú de arranque con la marca: el tema de GRUB que usan la ISO y el
+# equipo instalado (docs/notas-fase-1.md, sección 4). Las imágenes las
+# dibuja files/generar.py al armar el paquete, con el fondo y el logo del
+# kit de marca. GRUB no lee tipografías comunes: grub-mkfont le hace una
+# para cada tamaño.
+pkgname=pulso-grub
+version=0.1.0
+revision=1
+hostmakedepends="grub-utils python3-Pillow font-inter dejavu-fonts-ttf"
+short_desc="Pulso Linux boot menu theme"
+maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/Entropio1984/pulso-linux"
+
+do_build() {
+	# Las letras de los tres idiomas; la consola lleva además las flechas y
+	# los marcos que dibuja GRUB.
+	local letras=0x20-0x7E,0xA0-0x17F,0x2010-0x2026
+	local marcos=0x2190-0x2193,0x2500-0x259F,0x25B2-0x25C4
+
+	mkdir tema
+	python3 "${FILESDIR}/generar.py" "${FILESDIR}/fondo.png" "${FILESDIR}/logo.png" tema
+	cp "${FILESDIR}/theme.txt" tema/
+	# Los nombres de theme.txt: "Inter Regular 20" sale de -n y -s.
+	grub-mkfont -n Inter -s 20 -r $letras -o tema/menu.pf2 \
+		"$(find /usr/share/fonts -name 'Inter-Regular.*' | head -n 1)"
+	grub-mkfont -s 16 -r $letras,$marcos -o tema/consola.pf2 \
+		"$(find /usr/share/fonts -name DejaVuSansMono.ttf | head -n 1)"
+}
+
+do_install() {
+	vmkdir usr/share/grub/themes/pulso
+	vcopy "tema/*" usr/share/grub/themes/pulso
+}

@@ -259,38 +259,15 @@ jobs:
         run: |
           ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash e2fsprogs util-linux &&
             bash pruebas/fase1/sistema/imagen.sh salida/paquetes'
-          # salida/ la creó el contenedor (root); QEMU corre como el usuario del runner.
-          sudo chown -R "$(id -u):$(id -g)" salida
       - name: Instalar QEMU y activar KVM
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 ovmf imagemagick python3-pil python3-numpy
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+        run: ci/instalar-qemu.sh
       - name: Arrancarlo normal, en modo gráfico seguro y con fallas
         run: |
-          printf '%s\n' normal seguro-bios seguro-uefi sin-controlador sin-escritorio clave emergencia sin-disco |
-            xargs -P 3 -I CASO sh -c '
-            mkdir -p salida/pruebas/f1-4-CASO
-            python3 pruebas/fase1/f1-4-qemu.py --sistema salida/sistema --caso CASO \
-              --salida salida/pruebas/f1-4-CASO > salida/pruebas/f1-4-CASO/registro.txt 2>&1' || estado=1
-          for r in salida/pruebas/f1-4-*/registro.txt; do
-            echo "::group::$(basename "$(dirname "$r")")"
-            cat "$r"
-            echo "::endgroup::"
-          done
-          grep -h -E '^((NO )?PASA|DATO):' salida/pruebas/f1-4-*/registro.txt
-          exit "${estado:-0}"
+          ci/casos.sh f1-4 3 "normal seguro-bios seguro-uefi sin-controlador grafica-lenta sin-escritorio clave emergencia sin-disco" \
+            python3 pruebas/fase1/f1-4-qemu.py --sistema salida/sistema
       - name: Capturas en el registro
         if: always()
-        run: |
-          for png in salida/pruebas/f1-4-*/*.png; do
-            [ -f "$png" ] || continue
-            echo "=== captura $(basename "$(dirname "$png")")-$(basename "$png" .png).jpg ==="
-            convert "$png" -resize '1280x>' -quality 80 jpg:- | base64 -w 200
-            echo "=== fin de la captura ==="
-          done
+        run: ci/capturas.sh f1-4 1280
       - name: Resumen
         if: always()
         run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
@@ -333,21 +310,105 @@ jobs:
           path: salida/pruebas/
 
   iso:
-    name: ISO de prueba con void-mklive (F0-15 tamaño)
+    name: ISO Ligera (F1-6)
+    needs: paquetes
+    if: ${{ !cancelled() && needs.paquetes.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar disco
+        run: bash ci/liberar-disco.sh
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: paquetes-pulso-*
+          path: salida/paquetes
+      - name: Armar la ISO
+        run: |
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash util-linux python3 squashfs-tools xorriso mtools dosfstools grub memtest86+ &&
+            bash iso/construir.sh salida/paquetes'
+      - name: Subir la ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: iso-ligera
+          path: salida/iso/
+          retention-days: 7
+          compression-level: 0
+      # Al final, y aparte: si se pasa del límite, igual se prueba si arranca.
+      - name: Qué pesa
+        run: |
+          . ./config.env
+          estado=0
+          python3 iso/medir.py --informe salida/informe-iso --programas iso/ligera.txt \
+            --limite "$LIGERA_LIMITE" > resumen.md || estado=$?
+          tee -a "$GITHUB_STEP_SUMMARY" < resumen.md
+          exit "$estado"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: informe-iso
+          path: salida/informe-iso/
+
+  live:
+    name: La ISO arranca (F1-7, F1-8)
+    needs: iso
+    # Si la ISO no se armó, falla al bajarla.
+    if: ${{ !cancelled() && needs.iso.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso-ligera
+          path: salida/iso
+      - name: Instalar QEMU y activar KVM
+        run: ci/instalar-qemu.sh ovmf-ia32 tesseract-ocr xorriso mtools dosfstools
+      - name: Hacer una memoria USB con Ventoy
+        run: |
+          . ./config.env
+          curl -fsSL --retry 4 -o ventoy.tar.gz \
+            "https://github.com/ventoy/Ventoy/releases/download/v$VENTOY_VERSION/ventoy-$VENTOY_VERSION-linux.tar.gz"
+          echo "$VENTOY_SHA256  ventoy.tar.gz" | sha256sum -c
+          tar -xzf ventoy.tar.gz
+          bash pruebas/fase1/iso/ventoy.sh "ventoy-$VENTOY_VERSION" \
+            salida/iso/pulso-ligera-x86_64.iso salida/ventoy.img
+      - name: Arrancarla como DVD, memoria USB y desde Ventoy
+        run: |
+          estado=0
+          ci/casos.sh f1-7 3 "bios uefi uefi32 bios-dvd uefi-dvd ingles portugues seguro-bios seguro-uefi
+            copia copia-sin-lugar otras-bios otras-uefi sin-usb" \
+            python3 pruebas/fase1/f1-7-qemu.py --iso salida/iso/pulso-ligera-x86_64.iso || estado=1
+          ci/casos.sh f1-7-ventoy 3 "normal-bios normal-uefi grub2-bios grub2-uefi" \
+            python3 pruebas/fase1/f1-7-qemu.py --iso salida/ventoy.img --ventoy || estado=1
+          exit "$estado"
+      - name: Capturas en el registro
+        if: always()
+        run: ci/capturas.sh f1-7 1280
+      - name: Resumen
+        if: always()
+        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-live
+          path: salida/pruebas/
+
+  # Solo para la prueba de instalación, hasta que el instalador de la parte 4
+  # corra desde la ISO Ligera.
+  iso-fase0:
+    name: ISO de la fase 0, para probar la instalación
     if: ${{ !inputs.reusar }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Liberar disco
         run: bash ci/liberar-disco.sh
       - name: Construir la ISO
         run: |
-          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git kmod xz lzo dosfstools e2fsprogs squashfs-tools zstd python3 util-linux dracut &&
-            bash iso/construir.sh'
-      - name: Resumen
-        if: always()
-        run: cat salida/informe-iso/resumen.md >> "$GITHUB_STEP_SUMMARY" || true
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash git kmod xz lzo dosfstools e2fsprogs squashfs-tools zstd util-linux dracut &&
+            bash iso/fase0/construir.sh'
       - name: Subir la ISO
         uses: actions/upload-artifact@v4
         with:
@@ -357,61 +418,6 @@ jobs:
             salida/iso/*.sha256
           retention-days: 5
           compression-level: 0
-      - name: Subir el informe
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: informe-iso
-          path: salida/informe-iso/
-
-  qemu:
-    name: Arranque en QEMU (F0-1, ${{ matrix.firmware }})
-    needs: iso
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        firmware: [bios, uefi]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: iso-fase0
-          path: salida/iso
-      - name: Instalar QEMU y OVMF
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 ovmf imagemagick
-      - name: Activar KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm || true
-      - name: Arrancar la ISO
-        run: |
-          python3 pruebas/fase0/f0-1-qemu.py --iso salida/iso/pulso-fase0-x86_64.iso \
-            --firmware ${{ matrix.firmware }} --salida salida/pruebas/f0-1-${{ matrix.firmware }}
-      - name: Capturas en el registro
-        if: always()
-        run: |
-          # Los artefactos no siempre se pueden bajar: las capturas van
-          # también al registro, achicadas a JPEG y en base64.
-          for png in salida/pruebas/f0-1-${{ matrix.firmware }}/*.png; do
-            [ -f "$png" ] || continue
-            echo "=== captura $(basename "$png" .png).jpg ==="
-            convert "$png" -resize '960x>' -quality 70 jpg:- | base64 -w 200
-            echo "=== fin de la captura ==="
-          done
-      - name: Resumen
-        if: always()
-        run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pruebas-qemu-${{ matrix.firmware }}
-          path: salida/pruebas/
 
   nvidia470:
     name: nvidia470 de Pulso (F0-9, F0-10)
@@ -469,40 +475,15 @@ jobs:
           retention-days: 14
           compression-level: 0
       - name: Instalar QEMU y activar KVM
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends \
-            qemu-system-x86 ovmf imagemagick mtools dosfstools grub-common grub-pc-bin xorriso
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+        run: ci/instalar-qemu.sh mtools dosfstools grub-common grub-pc-bin xorriso
       - name: Arrancar la ISO en QEMU
         run: |
-          # salida/ la creó el contenedor (root); QEMU corre como el usuario del runner.
-          sudo chown -R "$(id -u):$(id -g)" salida
           # De a tres: cada máquina virtual usa 2,5 GiB.
-          printf '%s\n' confirmar sin-confirmar vuelta ventoy-vuelta ventoy-sin-nvidia basico |
-            xargs -P 3 -I CASO sh -c '
-              mkdir -p salida/pruebas/f0-14-CASO
-              python3 pruebas/fase0/f0-14-qemu.py --iso salida/iso-gt740/pulso-prueba-gt740-x86_64.iso \
-                --caso CASO --salida salida/pruebas/f0-14-CASO > salida/pruebas/f0-14-CASO/registro.txt 2>&1' ||
-            estado=1
-          for r in salida/pruebas/f0-14-*/registro.txt; do
-            echo "::group::$(basename "$(dirname "$r")")"
-            cat "$r"
-            echo "::endgroup::"
-          done
-          grep -h -E '^(NO )?PASA:' salida/pruebas/f0-14-*/registro.txt
-          exit "${estado:-0}"
+          ci/casos.sh f0-14 3 "confirmar sin-confirmar vuelta ventoy-vuelta ventoy-sin-nvidia basico" \
+            python3 pruebas/fase0/f0-14-qemu.py --iso salida/iso-gt740/pulso-prueba-gt740-x86_64.iso
       - name: Capturas en el registro
         if: always()
-        run: |
-          for png in salida/pruebas/f0-14-*/*.png; do
-            [ -f "$png" ] || continue
-            echo "=== captura $(basename "$(dirname "$png")")-$(basename "$png" .png).jpg ==="
-            convert "$png" -resize '960x>' -quality 70 jpg:- | base64 -w 200
-            echo "=== fin de la captura ==="
-          done
+        run: ci/capturas.sh f0-14
       - name: Resumen
         if: always()
         run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"
@@ -539,10 +520,10 @@ jobs:
 
   instalacion:
     name: Instalación con Calamares y arranques en QEMU (F1-9, ${{ matrix.esquema }})
-    needs: [iso, calamares]
-    # Con "reusar", iso y calamares no corren y los artefactos salen de
+    needs: [iso-fase0, calamares]
+    # Con "reusar", iso-fase0 y calamares no corren y los artefactos salen de
     # aquella corrida.
-    if: ${{ !cancelled() && ((inputs.reusar && inputs.trabajo != 'iso-gt740') || (needs.iso.result == 'success' && needs.calamares.result == 'success')) }}
+    if: ${{ !cancelled() && ((inputs.reusar && inputs.trabajo != 'iso-gt740') || (needs.iso-fase0.result == 'success' && needs.calamares.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -571,15 +552,6 @@ jobs:
           path: salida/paquetes
           run-id: ${{ inputs.reusar || github.run_id }}
           github-token: ${{ inputs.reusar && github.token || '' }}
-      - name: Instalar QEMU, OVMF y lo que mira las capturas
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 ovmf imagemagick python3-pil python3-numpy
-      - name: Activar KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
       - name: Instalar con Calamares (sin pantalla)
         run: |
           VOID_DOCKER_EXTRA="-v /run/udev:/run/udev:ro" ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash &&
@@ -588,22 +560,13 @@ jobs:
         # Solo si Calamares terminó bien (instalar.sh deja "arrancable").
         if: always() && hashFiles('salida/instalacion/arrancable') != ''
         run: |
-          # salida/ la creó el contenedor (root); QEMU corre como el usuario del runner.
-          sudo chown -R "$(id -u):$(id -g)" salida
+          ci/instalar-qemu.sh
           python3 pruebas/fase0/instalacion/qemu-instalado.py --disco salida/instalacion/disco.img \
             --esquema ${{ matrix.esquema }} --salida salida/pruebas/arranque-${{ matrix.esquema }} \
             --maquina salida/instalacion/maquina.txt
       - name: Capturas en el registro
         if: always()
-        run: |
-          # Los artefactos no siempre se pueden bajar: las capturas van
-          # también al registro, en JPEG y base64.
-          for img in salida/pruebas/arranque-${{ matrix.esquema }}/*.png salida/pruebas/arranque-${{ matrix.esquema }}/*.jpg; do
-            [ -f "$img" ] || continue
-            echo "=== captura ${{ matrix.esquema }}-$(basename "${img%.*}").jpg ==="
-            convert "$img" -resize '960x>' -quality 70 jpg:- | base64 -w 200
-            echo "=== fin de la captura ==="
-          done
+        run: ci/capturas.sh arranque-${{ matrix.esquema }}
       - name: Resumen
         if: always()
         run: bash ci/resumen.sh salida/pruebas >> "$GITHUB_STEP_SUMMARY"

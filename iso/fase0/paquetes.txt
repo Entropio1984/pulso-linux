@@ -1,0 +1,21 @@
+# Paquetes de la ISO de la fase 0, que solo usa la prueba de instalación
+# hasta que la parte 4 instale desde la ISO Ligera. void-mklive agrega por
+# su cuenta base-system, el kernel principal (linux) y lo que necesita el
+# initramfs de la live.
+
+# Sistema e instalación
+linux-lts dracut zstd cryptsetup e2fsprogs dosfstools exfatprogs ntfs-3g
+grub-i386-efi grub-x86_64-efi efibootmgr os-prober rsync squashfs-tools
+xtools-minimal chrony socklog-void snooze zramen earlyoom
+dbus elogind polkit NetworkManager
+
+# Dependencias de Calamares
+kpmcore qt6-svg qt6-declarative kf6-kcoreaddons kf6-ki18n kf6-kconfig
+kf6-kwidgetsaddons kf6-kcrash polkit-qt6 yaml-cpp libpwquality python3
+xkeyboard-config
+
+# Escritorio
+xorg-minimal xorg-input-drivers xorg-video-drivers xf86-video-intel mesa-dri
+setxkbmap xauth dejavu-fonts-ttf font-inter
+lightdm lightdm-gtk-greeter xfce4 network-manager-applet
+pipewire wireplumber alsa-pipewire rtkit

@@ -1,5 +1,14 @@
 #!/bin/sh
 # LightDM lo corre apenas abre Xorg, antes de la pantalla de inicio. Si
 # fallara, LightDM cerraría Xorg: por eso termina siempre bien.
-xsetroot -solid '#070B1A'
+#
+# El escritorio tarda varios segundos en abrirse, y en un equipo viejo
+# bastante más. Mientras tanto queda el logo donde lo dejó la animación de
+# arranque (la imagen la hace pulso-plymouth): una pantalla vacía parece un
+# equipo trabado.
+#
+# xwallpaper y no xsetroot, porque además deja anotado cuál es el fondo
+# (_XROOTPMAP_ID): sin eso xfwm4 pinta la pantalla de negro hasta que
+# aparece el fondo del escritorio.
+xwallpaper --zoom /usr/share/pulso/espera.png
 exit 0
