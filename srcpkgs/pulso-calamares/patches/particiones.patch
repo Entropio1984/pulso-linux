@@ -268,17 +268,20 @@ index 7813a98..419c193 100644
   * @brief runOsprober executes os-prober, parses the output and writes relevant
   * data to GlobalStorage.
 diff --git a/src/modules/partition/core/PartitionActions.cpp b/src/modules/partition/core/PartitionActions.cpp
-index acd1519..d975454 100644
+index acd1519..5e7a914 100644
 --- a/src/modules/partition/core/PartitionActions.cpp
 +++ b/src/modules/partition/core/PartitionActions.cpp
-@@ -271,12 +271,14 @@ doReplacePartition( PartitionCoreModule* core, Device* dev, Partition* partition
+@@ -268,6 +268,9 @@ doReplacePartition( PartitionCoreModule* core, Device* dev, Partition* partition
+         }
+     }
+ 
++    // Pulso: what replaces a logical partition stays inside the extended one
++    PartitionNode* newParent = newRoles.has( PartitionRole::Logical ) ? partition->parent() : dev->partitionTable();
++
      // Save the first and last sector values as the partition will be deleted
      firstSector = partition->firstSector();
      lastSector = partition->lastSector();
-+    // Pulso: what replaces a logical partition stays inside the extended one
-+    PartitionNode* newParent = newRoles.has( PartitionRole::Logical ) ? partition->parent() : dev->partitionTable();
-     if ( !partition->roles().has( PartitionRole::Unallocated ) )
-     {
+@@ -276,7 +279,7 @@ doReplacePartition( PartitionCoreModule* core, Device* dev, Partition* partition
          core->deletePartition( dev, partition );
      }
  
