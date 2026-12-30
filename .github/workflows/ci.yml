@@ -43,6 +43,7 @@ permissions:
 
 env:
   BINPKGS: salida/void-packages/hostdir/binpkgs
+  FUENTE_CALAMARES: salida/void-packages/hostdir/sources/pulso-calamares-*
   # Lo que ya está publicado: esas versiones no se vuelven a compilar.
   REPO_URL: https://github.com/${{ github.repository }}/releases/download/repo
 
@@ -106,6 +107,18 @@ jobs:
         with:
           path: ${{ env.BINPKGS }}
           key: paquetes-${{ matrix.paquete }}-${{ matrix.clave }}
+      # codeberg.org se cae seguido: la fuente de Calamares se guarda de una
+      # corrida a otra. ci/verificar-calamares.sh revisa siempre su suma.
+      - name: Buscar la fuente de Calamares en otra corrida
+        id: fuente
+        if: >-
+          ${{ !matrix.publicado && steps.cache.outputs.cache-hit != 'true'
+          && contains(format('{0} {1}', matrix.antes, matrix.paquete), 'pulso-calamares') }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.FUENTE_CALAMARES }}
+          key: fuente-calamares-${{ hashFiles('config.env') }}
+          restore-keys: fuente-calamares-
       - name: Compilar con xbps-src
         id: compilar
         if: ${{ !matrix.publicado && steps.cache.outputs.cache-hit != 'true' }}
@@ -115,6 +128,15 @@ jobs:
             bash ci/xbps-src.sh ${{ matrix.antes }} ${{ matrix.paquete }}'
           # salida/ la creó el contenedor (root y builder).
           sudo chown -R "$(id -u):$(id -g)" "$BINPKGS"
+      # Aunque no haya compilado.
+      - name: Guardar la fuente de Calamares
+        if: >-
+          ${{ !cancelled() && steps.fuente.outcome == 'success' && steps.fuente.outputs.cache-hit != 'true'
+          && hashFiles(format('{0}/*.tar.gz', env.FUENTE_CALAMARES)) != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.FUENTE_CALAMARES }}
+          key: fuente-calamares-${{ hashFiles('config.env') }}
       - name: Anotar de qué plantilla salieron
         run: python3 repo/plan.py anotar ${{ matrix.paquete }} "$BINPKGS"
       - name: Guardar para otra corrida
