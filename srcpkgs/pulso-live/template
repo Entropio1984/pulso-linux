@@ -5,24 +5,42 @@
 # bibliotecas que nadie más usa. Por eso lo que también necesita un equipo
 # instalado cuelga de pulso-base.
 #
+# Lo del instalador: pulso-install lo abre, calamares/ dice qué pantallas
+# muestra y con qué aspecto, y post-copia convierte la copia en un equipo
+# instalado (docs/notas-fase-1.md, sección 5).
+#
 # Lo que va en archivos no molesta si alguien lo deja puesto. El usuario, sus
 # permisos y el inicio automático los escribe "preparar" en cada arranque, y
 # quedan en la memoria: en la imagen que se copia al disco no existen.
 pkgname=pulso-live
 version=0.1.0
-revision=1
-depends="pulso-base>=0.1.0_2 pulso-calamares device-mapper sudo shadow
- libnotify"
+revision=2
+hostmakedepends="gettext qt6-tools"
+depends="pulso-base>=0.1.0_3 pulso-calamares>=3.4.3_4 pulso-artwork ckbcomp
+ device-mapper shadow libnotify"
 short_desc="Pulso Linux live session"
 maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/Entropio1984/pulso-linux"
 
+do_build() {
+	local f
+
+	# Los textos que Pulso agrega o cambia en Calamares. pt, y no pt_BR,
+	# para que también los use el portugués de Portugal.
+	mkdir lang
+	for f in ${FILESDIR}/calamares/idiomas/*.po; do
+		msgfmt --check -o /dev/null "$f"
+		LC_ALL=C.UTF-8 /usr/lib/qt6/bin/lconvert -i "$f" \
+			-o "lang/calamares-pulso_$(basename "$f" .po).qm"
+	done
+}
+
 do_install() {
 	local f
 
 	vinstall ${FILESDIR}/00-pulso-live.sh 644 etc/runit/core-services
-	for f in preparar avisar-copia textos-arranque; do
+	for f in preparar avisar-copia textos-arranque escritorio post-copia cryptsetup; do
 		vinstall ${FILESDIR}/$f 755 usr/libexec/pulso-live
 	done
 	for f in ${FILESDIR}/idiomas/*.po; do
@@ -40,4 +58,16 @@ do_install() {
 		vinstall "$f" 644 etc/xdg/pulso-live/xfce4/xfconf/xfce-perchannel-xml
 	done
 	vinstall ${FILESDIR}/pulso-live-copia.desktop 644 etc/xdg/autostart
+	vinstall ${FILESDIR}/pulso-live-escritorio.desktop 644 etc/xdg/autostart
+
+	# El instalador.
+	vbin ${FILESDIR}/pulso-install
+	vinstall ${FILESDIR}/pulso-install.desktop 644 usr/share/applications
+	vinstall ${FILESDIR}/calamares/settings.conf 644 usr/share/calamares
+	vcopy "${FILESDIR}/calamares/modules" usr/share/calamares
+	vmkdir usr/share/calamares/branding
+	vcopy "${FILESDIR}/calamares/branding" usr/share/calamares/branding/pulso
+	vcopy lang usr/share/calamares/branding/pulso
+	vmkdir usr/lib/calamares/modules
+	vcopy "${FILESDIR}/calamares/pulsoextras" usr/lib/calamares/modules
 }

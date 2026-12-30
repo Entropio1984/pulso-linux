@@ -1,0 +1,27 @@
+En la lista de idiomas, "Español" y "English": Qt pone el país de donde viene
+cada uno, y la lista decía "español de España" también en Colombia.
+
+diff --git a/src/libcalamares/locale/Translation.cpp b/src/libcalamares/locale/Translation.cpp
+index d250661..ef82ca8 100644
+--- a/src/libcalamares/locale/Translation.cpp
++++ b/src/libcalamares/locale/Translation.cpp
+@@ -68,6 +68,19 @@ static constexpr const TranslationSpecialCase special_cases[] = {
+       QLocale::Script::AnyScript,
+       QLocale::Country::AnyCountry,
+       "Català (València)" },
++    // Spanish and English for everyone, not only for Spain or America
++    { "es",
++      nullptr,
++      QLocale::Language::AnyLanguage,
++      QLocale::Script::AnyScript,
++      QLocale::Country::AnyCountry,
++      "Español" },
++    { "en",
++      nullptr,
++      QLocale::Language::AnyLanguage,
++      QLocale::Script::AnyScript,
++      QLocale::Country::AnyCountry,
++      "English" },
+     // Simplified Chinese, but drop the (China) from the name
+     { "zh_CN",
+       nullptr,

@@ -9,6 +9,9 @@
 # subcarpeta) y el recorte de Pulso, que así vale desde el primer paquete.
 raiz_preparar() { # DESTINO CARPETA
 	local repo
+	# mktemp deja la carpeta solo para root, y es la raíz de lo que se
+	# instala: con esos permisos, ninguna cuenta puede abrir nada.
+	chmod 755 "$1"
 	mkdir -p "$1"/{dev,proc,sys,run} "$1/var/db/xbps/keys"
 	mount --rbind --make-rslave /dev "$1/dev"
 	mount -t proc proc "$1/proc"
@@ -19,7 +22,10 @@ raiz_preparar() { # DESTINO CARPETA
 	CONF=$(mktemp -d)
 	find "$2" -name 'pulso-*.xbps' -exec cp -n {} "$repo/" \;
 	xbps-rindex -a "$repo"/*.xbps > /dev/null
-	cp /etc/xbps.d/*.conf "$RAIZ/srcpkgs/pulso-base/files/xbps.d/10-pulso-trim.conf" "$CONF/"
+	# Solo los repositorios: la imagen de Void trae además un recorte suyo,
+	# que saca de Python el archivo que impide a pip pisar los paquetes.
+	cp /etc/xbps.d/*-repository-*.conf \
+		"$RAIZ/srcpkgs/pulso-base/files/xbps.d/10-pulso-trim.conf" "$CONF/"
 	echo "repository=$repo" > "$CONF/0-corrida.conf"
 }
 

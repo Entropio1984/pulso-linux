@@ -1,0 +1,18 @@
+#!/bin/sh
+# Lo que corre en la live cuando el instalador llama a cryptsetup. Al crear
+# un disco cifrado, le pone un tope a la memoria con que se calcula la clave:
+# 512 MiB (va en KiB). De fábrica puede ser 1 GiB, que en un equipo de 2 GiB
+# no alcanza ni para instalar ni, después, para arrancar. Todo lo demás pasa
+# sin tocar al de Void, que sigue entero en la imagen de la live.
+#
+# "preparar" monta este archivo encima de /usr/bin/cryptsetup, y no en una
+# carpeta del PATH, porque kpmcore no lo mira.
+for a in "$@"; do
+	case $a in
+		luksFormat) tope='--pbkdf-memory 524288' ;;
+		# LUKS1 no usa memoria, y cryptsetup no acepta el tope.
+		luks1 | --type=luks1 | pbkdf2 | --pbkdf=pbkdf2) tope='' ; break ;;
+	esac
+done
+# shellcheck disable=SC2086 # dos palabras, o ninguna
+exec /run/rootfsbase/usr/bin/cryptsetup ${tope:-} "$@"

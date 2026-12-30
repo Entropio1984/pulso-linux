@@ -1,0 +1,10 @@
+# Un equipo instalado usa una copia del tema, en /boot: con el disco cifrado
+# es lo único que GRUB puede leer. La hace el instalador; aquí se pone al
+# día.
+case "$ACTION" in
+post)
+	if [ -d boot/grub/themes/pulso ]; then
+		cp -R usr/share/grub/themes/pulso boot/grub/themes/
+	fi
+	;;
+esac

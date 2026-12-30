@@ -16,26 +16,10 @@ RAIZ_ISO=/run/rootfsbase
 
 case $IDIOMA in
 	es) locale=es_CO.UTF-8 teclado=latam zona=America/Bogota descargas=Descargas ;;
-	en) locale=en_US.UTF-8 teclado=us zona=UTC descargas=Downloads ;;
+	en) locale=en_US.UTF-8 teclado=us zona=America/New_York descargas=Downloads ;;
 	pt) locale=pt_BR.UTF-8 teclado=br zona=America/Sao_Paulo descargas=Downloads ;;
 esac
 
-# Segundos desde que arrancó el kernel hasta que se abrió PROGRAMA.
-abrio() { awk '{ printf "%d", $22 / 100 }' "/proc/$(pgrep -o -x -u pulso "$1")/stat"; }
-usada() { LC_ALL=C free -m | awk '/^Mem:/ { print $3 " MiB de " $2 }'; }
-a_la_vista() { # vuelve al escritorio, y a mostrarlo
-	chvt 7
-	sleep 2
-	capturar "$1"
-}
-
-idioma() {
-	# shellcheck disable=SC2016 # lo resuelve la sesión
-	es "idioma del escritorio" "$(en_sesion sh -c 'echo $LANG')" "$locale"
-	es "teclado del escritorio" "$(en_sesion setxkbmap -query | sed -n 's/^layout: *//p')" "$teclado"
-	es "zona horaria" "$(readlink -f /etc/localtime | sed 's|.*/zoneinfo/||')" "$zona"
-	es "carpeta de descargas" "$(en_sesion xdg-user-dir DOWNLOAD)" "/home/pulso/$descargas"
-}
 servicios_live() {
 	# Los discos son de otros sistemas: estos dos no van.
 	cat /usr/share/pulso/servicios/* | grep -vx -e pulso-trim -e pulso-cleanup > /tmp/servicios
@@ -98,8 +82,8 @@ decir "INICIO $(uname -r)"
 if esperar 150 pgrep -x -u pulso xfce4-panel && esperar 30 pgrep -x -u pulso xfdesktop; then
 	pasa "el escritorio abre solo, a los $(abrio xfce4-panel) s de arrancar el kernel"
 	sleep 8
-	a_la_vista escritorio
-	idioma
+	foto_del_escritorio escritorio
+	idioma "$locale" "$teclado" "$zona" "$descargas"
 	si "la pantalla tiene al menos 1024x768" pantalla_grande
 	dato "pantalla: $(pantalla_grande)"
 	memoria
@@ -127,7 +111,7 @@ if esperar 150 pgrep -x -u pulso xfce4-panel && esperar 30 pgrep -x -u pulso xfd
 	en_sesion xfce4-session-logout --halt --fast
 else
 	falla "XFCE no abrió: $(tail -n 8 /home/pulso/.xsession-errors /var/log/lightdm/lightdm.log 2>&1 | seguido)"
-	a_la_vista sin-escritorio
+	foto_del_escritorio sin-escritorio
 	decir FIN
 	poweroff
 fi

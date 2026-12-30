@@ -1,0 +1,7 @@
+# Llama a "pulso-install --post-copia" y convierte lo que dice en el avance
+# y el texto de la barra.
+---
+type: "job"
+name: "pulsoextras"
+interface: "python"
+script: "main.py"

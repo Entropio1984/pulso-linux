@@ -1,0 +1,15 @@
+# El menú de arranque del equipo instalado, en portugués.
+msgid ""
+msgstr ""
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: entrada-segura
+msgid "modo gráfico seguro"
+msgstr "modo gráfico seguro"
+
+#: entrada-segura
+msgid "modo gráfico normal"
+msgstr "modo gráfico normal"

@@ -1,0 +1,152 @@
+/* Los colores del tema del escritorio (pulso-artwork). Calamares usa Qt y
+ * corre como administrador: no ve el tema de la sesión. */
+* {
+	font-family: "Inter";
+}
+QWidget {
+	background-color: #151e3e;
+	color: #e4e8f6;
+	selection-background-color: #2563eb;
+	selection-color: #ffffff;
+}
+QWidget:disabled {
+	color: #83899e;
+}
+QLabel, QCheckBox, QRadioButton {
+	background-color: transparent;
+}
+#sidebarApp, #logoApp, #sidebarApp QPushButton, #sidebarApp QAbstractItemView {
+	background-color: #0b1022;
+	border: 0;
+}
+
+QPushButton, QToolButton, QComboBox {
+	background-color: #1d2a55;
+	border: 1px solid #0b1022;
+	border-radius: 5px;
+	padding: 5px 12px;
+	min-height: 18px;
+}
+QPushButton:hover, QToolButton:hover, QComboBox:hover {
+	background-color: #26366d;
+}
+QPushButton:pressed, QPushButton:checked, QToolButton:pressed, QToolButton:checked {
+	background-color: #2563eb;
+}
+QPushButton:disabled, QToolButton:disabled, QComboBox:disabled {
+	background-color: #162041;
+}
+QPushButton:focus, QToolButton:focus, QComboBox:focus {
+	border-color: #6c96f2;
+}
+QComboBox::drop-down {
+	border: 0;
+	width: 24px;
+}
+QComboBox::down-arrow {
+	image: url(/usr/share/calamares/branding/pulso/flecha.png);
+	width: 12px;
+	height: 12px;
+}
+QPushButton#view-button-next:enabled {
+	background-color: #2563eb;
+}
+QPushButton#view-button-next:hover {
+	background-color: #3b76f0;
+}
+
+QLineEdit, QSpinBox, QTextEdit, QPlainTextEdit, QTextBrowser, QAbstractItemView {
+	background-color: #10172f;
+	border: 1px solid #2c3b70;
+	border-radius: 5px;
+	padding: 3px;
+}
+QLineEdit:focus, QSpinBox:focus {
+	border-color: #2563eb;
+}
+QAbstractItemView {
+	alternate-background-color: #151e3e;
+}
+QSpinBox {
+	qproperty-buttonSymbols: NoButtons;
+}
+QComboBox QAbstractItemView {
+	border-radius: 0;
+	padding: 0;
+}
+QAbstractItemView::item:selected {
+	background-color: #2563eb;
+	color: #ffffff;
+}
+QHeaderView::section {
+	background-color: #1d2a55;
+	border: 0;
+	padding: 4px 6px;
+}
+QTableCornerButton::section {
+	background-color: #1d2a55;
+}
+
+QCheckBox::indicator, QRadioButton::indicator, QAbstractItemView::indicator {
+	width: 14px;
+	height: 14px;
+	background-color: #10172f;
+	border: 2px solid #6c7cb4;
+	border-radius: 4px;
+}
+QRadioButton::indicator {
+	border-radius: 9px;
+}
+QCheckBox::indicator:hover, QRadioButton::indicator:hover {
+	border-color: #6c96f2;
+}
+QCheckBox::indicator:checked, QRadioButton::indicator:checked, QAbstractItemView::indicator:checked {
+	background-color: #00d4ff;
+	border-color: #2563eb;
+}
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {
+	border-color: #2c3b70;
+}
+
+QProgressBar {
+	background-color: #10172f;
+	border: 1px solid #0b1022;
+	border-radius: 5px;
+	text-align: center;
+	min-height: 18px;
+}
+QProgressBar::chunk {
+	border-radius: 4px;
+	background-color: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0, stop: 0 #00d4ff, stop: 0.5 #2563eb, stop: 1 #7c3aed);
+}
+
+QScrollBar {
+	background-color: #10172f;
+	border: 0;
+}
+QScrollBar:vertical {
+	width: 12px;
+}
+QScrollBar:horizontal {
+	height: 12px;
+}
+QScrollBar::handle {
+	background-color: #3a4a80;
+	border-radius: 4px;
+	margin: 2px;
+}
+QScrollBar::handle:vertical {
+	min-height: 30px;
+}
+QScrollBar::handle:horizontal {
+	min-width: 30px;
+}
+QScrollBar::add-line, QScrollBar::sub-line {
+	width: 0;
+	height: 0;
+}
+QToolTip {
+	background-color: #0b1022;
+	color: #e4e8f6;
+	border: 1px solid #2c3b70;
+}

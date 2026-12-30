@@ -19,14 +19,20 @@ url=https://codeberg.org/Calamares/calamares/releases/download/v$v/$archivo
 destino=$VP/hostdir/sources/pulso-calamares-$v
 mkdir -p "$destino"
 
-for intento in 1 2 3 4; do
-	curl -fsSL --retry 3 -o "$destino/$archivo" "$url" && break
-	[ "$intento" = 4 ] && { echo "::error::No se pudo bajar $url"; exit 1; }
-	sleep $((intento * 15))
-done
+# Puede haber quedado de otra corrida (ci.yml). codeberg.org a veces acepta
+# el pedido y no manda nada: mejor soltarlo pronto y volver a pedir.
+if [ ! -e "$destino/$archivo" ]; then
+	for intento in $(seq 12); do
+		curl -fsSL --speed-limit 1000 --speed-time 20 -o "$destino/$archivo.parte" "$url" && break
+		[ "$intento" = 12 ] && { echo "::error::No se pudo bajar $url"; exit 1; }
+		sleep 10
+	done
+	mv "$destino/$archivo.parte" "$destino/$archivo"
+fi
 
 sha512=$(sha512sum "$destino/$archivo" | cut -d' ' -f1)
 if [ "$sha512" != "$CALAMARES_SHA512" ]; then
+	rm "$destino/$archivo"
 	echo "::error title=Calamares::La sha512 de $archivo no coincide con config.env ($sha512)"
 	exit 1
 fi

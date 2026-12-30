@@ -46,3 +46,59 @@ msgstr "Se acontecer de novo, abra a última entrada do menu e escolha «Verific
 #: textos-arranque
 msgid "Copiando Pulso Linux a la memoria..."
 msgstr "Copiando o Pulso Linux para a memória..."
+
+#: pulso-install
+msgid "El instalador se abre desde el escritorio."
+msgstr "O instalador é aberto pela área de trabalho."
+
+#: pulso-install
+msgid "El instalador se cerró por una falla"
+msgstr "O instalador fechou por causa de uma falha"
+
+#: pulso-install
+msgid "Ábrelo otra vez desde el escritorio: vuelve a empezar sin problema."
+msgstr "Abra de novo pela área de trabalho: ele recomeça sem problemas."
+
+#: post-copia
+msgid "Configurando el idioma"
+msgstr "Configurando o idioma"
+
+#: post-copia
+msgid "No se pudo instalar el idioma. Puede que el disco esté lleno."
+msgstr "Não foi possível instalar o idioma. O disco pode estar cheio."
+
+#: post-copia
+msgid "Buscando otros sistemas"
+msgstr "Procurando outros sistemas"
+
+#: post-copia
+msgid "Quitando el instalador del equipo"
+msgstr "Removendo o instalador do computador"
+
+#: post-copia
+msgid "No se pudo quitar el instalador del equipo."
+msgstr "Não foi possível remover o instalador do computador."
+
+#: post-copia
+msgid "Preparando el arranque"
+msgstr "Preparando a inicialização"
+
+#: post-copia
+msgid "No se pudo preparar el arranque. Puede que el disco esté lleno."
+msgstr "Não foi possível preparar a inicialização. O disco pode estar cheio."
+
+#: post-copia
+msgid "Instalando el menú de arranque"
+msgstr "Instalando o menu de inicialização"
+
+#: post-copia
+msgid "No se pudo instalar el menú de arranque."
+msgstr "Não foi possível instalar o menu de inicialização."
+
+#: post-copia
+msgid "Este equipo arranca con UEFI, y el disco no tiene su partición EFI en /boot/efi."
+msgstr "Este computador inicia com UEFI, e o disco não tem a partição EFI em /boot/efi."
+
+#: post-copia
+msgid "Listo"
+msgstr "Pronto"

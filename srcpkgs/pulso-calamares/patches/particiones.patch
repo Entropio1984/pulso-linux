@@ -1,0 +1,792 @@
+Lo que Pulso necesita de la pantalla de particiones:
+
+- "onlyWithEncryption" en partitionLayout: /boot aparte solo si se cifra el
+  disco, porque GRUB no sabe abrir LUKS2 con argon2id.
+- Antes de seguir, dice por qué no se puede instalar así, en lugar de fallar
+  a la mitad: si el disco quedaría con más de cuatro particiones primarias, si
+  el menú de arranque no podría leer un disco cifrado, si falta la partición
+  EFI, o si el disco es de un equipo UEFI y el instalador arrancó en modo BIOS.
+- No cambia el tamaño de la partición de un Windows en pausa ("Inicio
+  rápido", que viene encendido): ntfsresize no lo mira, y lo dañaría.
+- Lo que reemplaza a una partición lógica queda dentro de la extendida, y
+  cada lógica tiene delante el lugar para su tabla.
+- Al instalar al lado de otro sistema, las particiones empiezan en un múltiplo
+  de 1 MiB: sin eso, un disco con sectores de 4 KiB escribe mucho más lento.
+- Sin el consejo de pasar a GPT un disco MBR: borraría todo lo que tiene.
+- Todo lo que cambia las particiones corre en el hilo de la ventana. Antes iba
+  en otro, y a veces la ventana dibujaba una partición recién borrada: el
+  instalador se cerraba solo al marcar "Cifrar sistema" o al cambiar de opción,
+  una de cada 400 veces.
+
+diff --git a/src/modules/partition/PartitionViewStep.cpp b/src/modules/partition/PartitionViewStep.cpp
+index f19d906..e74e5e7 100644
+--- a/src/modules/partition/PartitionViewStep.cpp
++++ b/src/modules/partition/PartitionViewStep.cpp
+@@ -22,6 +22,8 @@
+ #include "gui/PartitionLabelsView.h"
+ #include "gui/PartitionPage.h"
+ #include "partition/FileSystem.h"
++#include "partition/PartitionIterator.h"
++#include "partition/PartitionQuery.h"
+ 
+ #include "Branding.h"
+ #include "GlobalStorage.h"
+@@ -366,9 +368,98 @@ PartitionViewStep::widget()
+     return m_widget;
+ }
+ 
++static bool isGPTWithoutBiosPartition( const PartitionCoreModule* core );
++
++/// @brief Pulso: a partition that is going to be resized or moved, and that Windows is still using
++static const Partition*
++resizedInUseByWindows( PartitionCoreModule* core )
++{
++    const DeviceModel* model = core->deviceModel();
++    for ( int i = 0; i < model->rowCount(); ++i )
++    {
++        Device* device = model->deviceForIndex( model->index( i ) );
++        Device* before = core->immutableDeviceCopy( device );
++        for ( auto it = Calamares::Partition::PartitionIterator::begin( device );
++              it != Calamares::Partition::PartitionIterator::end( device );
++              ++it )
++        {
++            const Partition* old
++                = before ? Calamares::Partition::findPartitionByPath( { before }, ( *it )->partitionPath() ) : nullptr;
++            if ( old && ( old->firstSector() != ( *it )->firstSector() || old->lastSector() != ( *it )->lastSector() )
++                 && PartUtils::isInUseByWindows( old ) )
++            {
++                return *it;
++            }
++        }
++    }
++    return nullptr;
++}
++
++QString
++PartitionViewStep::problem() const
++{
++    if ( m_choicePage && m_widget->currentWidget() == m_choicePage )
++    {
++        return m_choicePage->problem();
++    }
++    if ( !m_manualPartitionPage || m_widget->currentWidget() != m_manualPartitionPage )
++    {
++        return QString();
++    }
++
++    if ( const Partition* resized = resizedInUseByWindows( m_core ) )
++    {
++        return ChoicePage::windowsInUse( resized );
++    }
++
++    // The boot menu reads the kernel from /boot, or from / if there is no such partition.
++    const Partition* kernels = m_core->findPartitionByMountPoint( "/boot" );
++    if ( !kernels )
++    {
++        kernels = m_core->findPartitionByMountPoint( "/" );
++    }
++    if ( kernels
++         && ( kernels->fileSystem().type() == FileSystem::Luks || kernels->fileSystem().type() == FileSystem::Luks2 ) )
++    {
++        return tr( "The boot menu cannot read an encrypted partition. Create another one, "
++                   "of 1024 MiB with the ext4 filesystem and without encryption, "
++                   "and mount it on <strong>/boot</strong>." );
++    }
++    if ( PartUtils::isEfiSystem() )
++    {
++        const QString espMountPoint
++            = Calamares::JobQueue::instance()->globalStorage()->value( "efiSystemPartition" ).toString();
++        const Partition* esp = m_core->findPartitionByMountPoint( espMountPoint );
++        if ( !esp || !PartUtils::isEfiFilesystemSuitableType( esp ) )
++        {
++            return tr( "This computer starts with UEFI. Mount the EFI partition of the storage device on "
++                       "<strong>%1</strong>. If there is none, create it: 300 MiB, with the FAT32 filesystem "
++                       "and the <strong>%2</strong> flag." )
++                .arg( espMountPoint, PartitionTable::flagName( PartitionTable::Flag::Boot ) );
++        }
++    }
++    if ( isGPTWithoutBiosPartition( m_core ) )
++    {
++        return tr( "This computer starts with a BIOS, and the storage device has a GPT partition table. "
++                   "To start from it, create an unformatted partition of 8 MiB "
++                   "with the <strong>%1</strong> flag." )
++            .arg( PartitionTable::flagName( KPM_PARTITION_FLAG( BiosGrub ) ) );
++    }
++    return QString();
++}
++
+ void
+ PartitionViewStep::next()
+ {
++    const QString text = problem();
++    if ( !text.isEmpty() )
++    {
++        QMessageBox mb( QMessageBox::Warning, tr( "It cannot be installed like this" ), text, QMessageBox::Ok, m_widget );
++        Calamares::fixButtonLabels( &mb );
++        mb.exec();
++        return;
++    }
++
+     if ( m_choicePage == m_widget->currentWidget() )
+     {
+         if ( m_config->installChoice() == Config::InstallChoice::Manual )
+@@ -447,6 +538,12 @@ PartitionViewStep::isAtBeginning() const
+ bool
+ PartitionViewStep::isAtEnd() const
+ {
++    // Pulso: with a problem the user stays on the page, and next() explains it.
++    if ( !problem().isEmpty() )
++    {
++        return false;
++    }
++
+     if ( m_widget->currentWidget() == m_choicePage )
+     {
+         auto choice = m_config->installChoice();
+@@ -480,7 +577,7 @@ listItem( QString s )
+ }
+ 
+ static bool
+-shouldWarnForGPTOnBIOS( const PartitionCoreModule* core )
++isGPTWithoutBiosPartition( const PartitionCoreModule* core )
+ {
+     if ( PartUtils::isEfiSystem() )
+     {
+@@ -510,14 +607,15 @@ shouldWarnForGPTOnBIOS( const PartitionCoreModule* core )
+                     return false;
+                 }
+             }
++            cDebug() << Logger::SubEntry << "No suitable partition for" << biosFlagName << "found";
++            return true;
+         }
+-        cDebug() << Logger::SubEntry << "No suitable partition for" << biosFlagName << "found";
+     }
+     else
+     {
+         cDebug() << "Found no device for" << core->bootLoaderInstallPath();
+     }
+-    return true;
++    return false;
+ }
+ 
+ static bool
+@@ -790,34 +888,6 @@ PartitionViewStep::onLeave()
+                 mb.exec();
+             }
+         }
+-        else
+-        {
+-
+-            cDebug() << "device: BIOS";
+-
+-            if ( shouldWarnForGPTOnBIOS( m_core ) )
+-            {
+-                const QString biosFlagName = PartitionTable::flagName( KPM_PARTITION_FLAG( BiosGrub ) );
+-                QString message = tr( "Option to use GPT on BIOS" );
+-                QString description = tr( "A GPT partition table is the best option for all "
+-                                          "systems. This installer supports such a setup for "
+-                                          "BIOS systems too."
+-                                          "<br/><br/>"
+-                                          "To configure a GPT partition table on BIOS, "
+-                                          "(if not done so already) go back "
+-                                          "and set the partition table to GPT, next create a 8 MB "
+-                                          "unformatted partition with the "
+-                                          "<strong>%2</strong> flag enabled.<br/><br/>"
+-                                          "An unformatted 8 MB partition is necessary "
+-                                          "to start %1 on a BIOS system with GPT." )
+-                                          .arg( branding->shortProductName(), biosFlagName );
+-
+-                QMessageBox mb(
+-                    QMessageBox::Information, message, description, QMessageBox::Ok, m_manualPartitionPage );
+-                Calamares::fixButtonLabels( &mb );
+-                mb.exec();
+-            }
+-        }
+ 
+         if ( shouldWarnForNotEncryptedBoot( m_config, m_core ) )
+         {
+diff --git a/src/modules/partition/PartitionViewStep.h b/src/modules/partition/PartitionViewStep.h
+index 8224154..d6cd3c4 100644
+--- a/src/modules/partition/PartitionViewStep.h
++++ b/src/modules/partition/PartitionViewStep.h
+@@ -83,6 +83,8 @@ public:
+ 
+ private:
+     void initPartitionCoreModule();
++    /// @brief Pulso: why it is not possible to go on, for the user. Empty if it is.
++    QString problem() const;
+     void continueLoading();
+ 
+     /// "slot" for changes to next-status from the KPMCore and ChoicePage
+diff --git a/src/modules/partition/core/PartUtils.cpp b/src/modules/partition/core/PartUtils.cpp
+index 3652c5c..820a24c 100644
+--- a/src/modules/partition/core/PartUtils.cpp
++++ b/src/modules/partition/core/PartUtils.cpp
+@@ -223,6 +223,27 @@ canBeResized( DeviceModel* dm, const QString& partitionPath, const Logger::Once&
+     }
+ }
+ 
++bool
++isInUseByWindows( const Partition* partition )
++{
++    if ( !partition || partition->fileSystem().type() != FileSystem::Ntfs )
++    {
++        return false;
++    }
++
++    // It is asked every time that the buttons are updated, and the answer does not change.
++    static QMap< QString, bool > answers;
++    const QString key = partition->partitionPath() + partition->fileSystem().uuid();
++    if ( !answers.contains( key ) )
++    {
++        // 13: inconsistent; 14: hibernated; 15: it was not unmounted cleanly
++        const int r = QProcess::execute( "ntfs-3g.probe", { "--readwrite", partition->partitionPath() } );
++        cDebug() << "ntfs-3g.probe" << partition->partitionPath() << "answers" << r;
++        answers[ key ] = r >= 13 && r <= 15;
++    }
++    return answers[ key ];
++}
++
+ static FstabEntryList
+ lookForFstabEntries( const QString& partitionPath )
+ {
+diff --git a/src/modules/partition/core/PartUtils.h b/src/modules/partition/core/PartUtils.h
+index 7813a98..419c193 100644
+--- a/src/modules/partition/core/PartUtils.h
++++ b/src/modules/partition/core/PartUtils.h
+@@ -69,6 +69,16 @@ bool canBeResized( Partition* candidate, const Logger::Once& o );
+  */
+ bool canBeResized( DeviceModel* dm, const QString& partitionPath, const Logger::Once& o );
+ 
++/**
++ * @brief Pulso: is this a partition that Windows is still using?
++ *
++ * With "Fast Startup", which is on by default, Windows does not really shut
++ * down: it saves what it has in memory, its view of the partition included,
++ * and goes on from there the next time. ntfsresize does not look at that, and
++ * shrinking the partition would damage it.
++ */
++bool isInUseByWindows( const Partition* partition );
++
+ /**
+  * @brief runOsprober executes os-prober, parses the output and writes relevant
+  * data to GlobalStorage.
+diff --git a/src/modules/partition/core/PartitionActions.cpp b/src/modules/partition/core/PartitionActions.cpp
+index acd1519..5e7a914 100644
+--- a/src/modules/partition/core/PartitionActions.cpp
++++ b/src/modules/partition/core/PartitionActions.cpp
+@@ -268,6 +268,9 @@ doReplacePartition( PartitionCoreModule* core, Device* dev, Partition* partition
+         }
+     }
+ 
++    // Pulso: what replaces a logical partition stays inside the extended one
++    PartitionNode* newParent = newRoles.has( PartitionRole::Logical ) ? partition->parent() : dev->partitionTable();
++
+     // Save the first and last sector values as the partition will be deleted
+     firstSector = partition->firstSector();
+     lastSector = partition->lastSector();
+@@ -276,7 +279,7 @@ doReplacePartition( PartitionCoreModule* core, Device* dev, Partition* partition
+         core->deletePartition( dev, partition );
+     }
+ 
+-    core->layoutApply( dev, firstSector, lastSector, o.luksFsType, o.luksPassphrase );
++    core->layoutApply( dev, firstSector, lastSector, o.luksFsType, o.luksPassphrase, newParent, newRoles );
+ 
+     core->dumpQueue();
+ }
+diff --git a/src/modules/partition/core/PartitionCoreModule.cpp b/src/modules/partition/core/PartitionCoreModule.cpp
+index d92c66f..e668bbf 100644
+--- a/src/modules/partition/core/PartitionCoreModule.cpp
++++ b/src/modules/partition/core/PartitionCoreModule.cpp
+@@ -1105,8 +1105,9 @@ PartitionCoreModule::revertDevice( Device* dev, bool individualRevert )
+     devInfo->forgetChanges();
+     CoreBackend* backend = CoreBackendManager::self()->backend();
+     Device* newDev = backend->scanDevice( devInfo->device->deviceNode() );
+-    devInfo->device.reset( newDev );
++    // Pulso: the old device goes away once the views have the partitions of the new one.
+     devInfo->partitionModel->init( newDev, m_osproberLines );
++    devInfo->device.reset( newDev );
+ 
+     m_deviceModel->swapDevice( dev, newDev );
+ 
+diff --git a/src/modules/partition/core/PartitionLayout.cpp b/src/modules/partition/core/PartitionLayout.cpp
+index ff04978..55e1ca9 100644
+--- a/src/modules/partition/core/PartitionLayout.cpp
++++ b/src/modules/partition/core/PartitionLayout.cpp
+@@ -21,6 +21,7 @@
+ #include "core/PartitionActions.h"
+ #include "core/PartitionInfo.h"
+ 
++#include "utils/Units.h"
+ #include "utils/Variant.h"
+ 
+ #include <kpmcore/core/device.h>
+@@ -128,6 +129,7 @@ PartitionLayout::init( FileSystem::Type defaultFsType, const QVariantList& confi
+             m_partLayout.clear();
+             break;
+         }
++        m_partLayout.last().partOnlyWithEncryption = Calamares::getBool( pentry, "onlyWithEncryption", false );
+     }
+ 
+     if ( !m_partLayout.count() )
+@@ -201,6 +203,15 @@ PartitionLayout::setDefaultFsType( FileSystem::Type defaultFsType )
+     m_defaultFsType = defaultFsType;
+ }
+ 
++int
++PartitionLayout::count( bool encrypted ) const
++{
++    return static_cast< int >( std::count_if( m_partLayout.constBegin(),
++                                              m_partLayout.constEnd(),
++                                              [ encrypted ]( const PartitionEntry& entry )
++                                              { return encrypted || !entry.partOnlyWithEncryption; } ) );
++}
++
+ QList< Partition* >
+ PartitionLayout::createPartitions( Device* dev,
+                                    qint64 firstSector,
+@@ -213,6 +224,16 @@ PartitionLayout::createPartitions( Device* dev,
+     // Make sure the default FS is sensible; warn and use ext4 if not
+     setDefaultFsType( m_defaultFsType );
+ 
++    // Pulso: some entries (a separate /boot) only make sense when the disk is encrypted
++    QList< PartitionEntry > entries;
++    for ( const auto& entry : std::as_const( m_partLayout ) )
++    {
++        if ( !entry.partOnlyWithEncryption || !luksPassphrase.isEmpty() )
++        {
++            entries.append( entry );
++        }
++    }
++
+     QList< Partition* > partList;
+     // Map each partition entry to its requested size (0 when calculated later)
+     QMap< const PartitionLayout::PartitionEntry*, qint64 > partSectorsMap;
+@@ -221,7 +242,7 @@ PartitionLayout::createPartitions( Device* dev,
+ 
+     // Let's check if we have enough space for each partitions, using the size
+     // propery or the min-size property if unit is in percentage.
+-    for ( const auto& entry : std::as_const( m_partLayout ) )
++    for ( const auto& entry : std::as_const( entries ) )
+     {
+         if ( !entry.partSize.isValid() )
+         {
+@@ -250,7 +271,7 @@ PartitionLayout::createPartitions( Device* dev,
+     if ( availableSectors < 0 )
+     {
+         availableSectors = totalSectors;
+-        for ( const auto& entry : std::as_const( m_partLayout ) )
++        for ( const auto& entry : std::as_const( entries ) )
+         {
+             qint64 sectors = partSectorsMap.value( &entry );
+             if ( entry.partMinSize.isValid() )
+@@ -263,7 +284,7 @@ PartitionLayout::createPartitions( Device* dev,
+     }
+ 
+     // Assign sectors for percentage-defined partitions.
+-    for ( const auto& entry : std::as_const( m_partLayout ) )
++    for ( const auto& entry : std::as_const( entries ) )
+     {
+         if ( entry.partSize.unit() == Calamares::Partition::SizeUnit::Percent )
+         {
+@@ -286,8 +307,17 @@ PartitionLayout::createPartitions( Device* dev,
+     // Create the partitions.
+     currentSector = firstSector;
+     availableSectors = totalSectors;
+-    for ( const auto& entry : std::as_const( m_partLayout ) )
++    for ( const auto& entry : std::as_const( entries ) )
+     {
++        // Pulso: each logical partition needs room in front of it for its own table
++        if ( role.has( PartitionRole::Logical ) && !partList.isEmpty() )
++        {
++            using Calamares::Units::operator""_MiB;
++            const qint64 gap = Calamares::bytesToSectors( 1_MiB, dev->logicalSize() );
++            currentSector += gap;
++            availableSectors -= gap;
++        }
++
+         // Adjust partition size based on available space.
+         qint64 sectors = partSectorsMap.value( &entry );
+         sectors = std::min( sectors, availableSectors );
+diff --git a/src/modules/partition/core/PartitionLayout.h b/src/modules/partition/core/PartitionLayout.h
+index 2ff9c7d..e862222 100644
+--- a/src/modules/partition/core/PartitionLayout.h
++++ b/src/modules/partition/core/PartitionLayout.h
+@@ -38,6 +38,7 @@ public:
+         QString partMountPoint;
+         FileSystem::Type partFileSystem = FileSystem::Unknown;
+         bool partNoEncrypt = false;
++        bool partOnlyWithEncryption = false;  ///< Pulso: leave it out if nothing is encrypted
+         QVariantMap partFeatures;
+         Calamares::Partition::PartitionSize partSize;
+         Calamares::Partition::PartitionSize partMinSize;
+@@ -111,6 +112,9 @@ public:
+      */
+     void setDefaultFsType( FileSystem::Type defaultFsType );
+ 
++    /// @brief Pulso: how many partitions createPartitions() makes
++    int count( bool encrypted ) const;
++
+     /**
+      * @brief Apply the current partition layout to the selected drive space.
+      * @return  A list of Partition objects.
+diff --git a/src/modules/partition/core/PartitionModel.cpp b/src/modules/partition/core/PartitionModel.cpp
+index a9d49dc..fb23061 100644
+--- a/src/modules/partition/core/PartitionModel.cpp
++++ b/src/modules/partition/core/PartitionModel.cpp
+@@ -58,11 +58,9 @@ PartitionModel::PartitionModel( QObject* parent )
+ void
+ PartitionModel::init( Device* device, const OsproberEntryList& osproberEntries )
+ {
+-    QMutexLocker lock( &m_lock );
+-    beginResetModel();
++    ResetHelper helper( this );
+     m_device = device;
+     m_osproberEntries = osproberEntries;
+-    endResetModel();
+ }
+ 
+ int
+diff --git a/src/modules/partition/gui/ChoicePage.cpp b/src/modules/partition/gui/ChoicePage.cpp
+index 382c1a7..2ceb551 100644
+--- a/src/modules/partition/gui/ChoicePage.cpp
++++ b/src/modules/partition/gui/ChoicePage.cpp
+@@ -410,12 +410,11 @@ ChoicePage::applyDeviceChoice()
+     if ( m_core->isDirty() )
+     {
+         ScanningDialog::run(
+-            QtConcurrent::run(
+                 [ = ]
+                 {
+                     QMutexLocker locker( &m_coreMutex );
+                     m_core->revertAllDevices();
+-                } ),
++                },
+             [ this ] { continueApplyDeviceChoice(); },
+             this );
+     }
+@@ -516,12 +515,11 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+         if ( m_core->isDirty() )
+         {
+             ScanningDialog::run(
+-                QtConcurrent::run(
+                     [ = ]
+                     {
+                         QMutexLocker locker( &m_coreMutex );
+                         m_core->revertDevice( selectedDevice() );
+-                    } ),
++                    },
+                 [ = ]
+                 {
+                     PartitionActions::doAutopartition( m_core, selectedDevice(), options );
+@@ -540,12 +538,11 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+         if ( m_core->isDirty() )
+         {
+             ScanningDialog::run(
+-                QtConcurrent::run(
+                     [ = ]
+                     {
+                         QMutexLocker locker( &m_coreMutex );
+                         m_core->revertDevice( selectedDevice() );
+-                    } ),
++                    },
+                 [] {},
+                 this );
+         }
+@@ -566,12 +563,11 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+         if ( m_core->isDirty() )
+         {
+             ScanningDialog::run(
+-                QtConcurrent::run(
+                     [ = ]
+                     {
+                         QMutexLocker locker( &m_coreMutex );
+                         m_core->revertDevice( selectedDevice() );
+-                    } ),
++                    },
+                 [ this ]
+                 {
+                     // We need to reupdate after reverting because the splitter widget is
+@@ -592,12 +588,11 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+         if ( m_core->isDirty() )
+         {
+             ScanningDialog::run(
+-                QtConcurrent::run(
+                     [ = ]
+                     {
+                         QMutexLocker locker( &m_coreMutex );
+                         m_core->revertDevice( selectedDevice() );
+-                    } ),
++                    },
+                 [] {},
+                 this );
+         }
+@@ -780,12 +775,19 @@ ChoicePage::doAlongsideApply()
+         {
+             qint64 firstSector = candidate->firstSector();
+             qint64 oldLastSector = candidate->lastSector();
++            // Pulso: the new ones start on a 1 MiB boundary, as disks with 4 KiB sectors
++            // need, and with room for the table of a logical partition.
++            using Calamares::Units::operator""_MiB;
++            const qint64 mib = 1_MiB / dev->logicalSize();
++            const qint64 gap = candidate->roles().has( PartitionRole::Logical ) ? mib : 0;
+             qint64 newLastSector
+-                = firstSector + m_afterPartitionSplitterWidget->splitPartitionSize() / dev->logicalSize();
++                = ( firstSector + m_afterPartitionSplitterWidget->splitPartitionSize() / dev->logicalSize() ) / mib
++                    * mib
++                - 1;
+ 
+             m_core->resizePartition( dev, candidate, firstSector, newLastSector );
+             m_core->layoutApply( dev,
+-                                 newLastSector + 2,
++                                 newLastSector + 1 + gap,
+                                  oldLastSector,
+                                  m_config->luksFileSystemType(),
+                                  m_encryptWidget->passphrase(),
+@@ -825,8 +827,7 @@ ChoicePage::doReplaceSelectedPartition( const QModelIndex& current )
+     QString* homePartitionPath = new QString();
+ 
+     ScanningDialog::run(
+-        QtConcurrent::run(
+-            [ this, current, homePartitionPath ]( bool doReuseHomePartition )
++            [ this, current, homePartitionPath, doReuseHomePartition = m_reuseHomeCheckBox->isChecked() ]() mutable
+             {
+                 QMutexLocker locker( &m_coreMutex );
+ 
+@@ -911,7 +912,6 @@ ChoicePage::doReplaceSelectedPartition( const QModelIndex& current )
+                     }
+                 }
+             },
+-            m_reuseHomeCheckBox->isChecked() ),
+         [ this, homePartitionPath ]
+         {
+             m_reuseHomeCheckBox->setVisible( !homePartitionPath->isEmpty() );
+@@ -1496,6 +1496,73 @@ ChoicePage::getOsproberEntriesForDevice( Device* device ) const
+     return eList;
+ }
+ 
++QString
++ChoicePage::windowsInUse( const Partition* partition )
++{
++    return tr( "Windows is paused, not shut down, and changing the size of its partition (%1) now could damage it. "
++               "Start Windows, hold down the Shift key while you choose Shut down, "
++               "and then open this installer again." )
++        .arg( partition->partitionPath() );
++}
++
++QString
++ChoicePage::problem()
++{
++    Device* device = selectedDevice();
++    const PartitionTable* table = device ? device->partitionTable() : nullptr;
++    const auto choice = m_config->installChoice();
++    if ( !table || ( choice != InstallChoice::Alongside && choice != InstallChoice::Replace ) )
++    {
++        return QString();
++    }
++
++    // Typical of a computer with Windows for UEFI, if the installer started the old way.
++    if ( !m_isEfi && table->type() == PartitionTable::gpt
++         && std::none_of( table->children().cbegin(),
++                          table->children().cend(),
++                          []( const Partition* p )
++                          { return p->activeFlags() & KPM_PARTITION_FLAG( BiosGrub ); } ) )
++    {
++        return tr( "This storage device starts with UEFI, but the installer was started in BIOS mode, "
++                   "and the boot menu would not work. Restart the computer and, in its own list of devices "
++                   "to start from, choose the USB drive on the line that says UEFI." );
++    }
++
++    const bool encrypted = !m_encryptWidget->passphrase().isEmpty();
++    int primaries = table->numPrimaries();
++    if ( choice == InstallChoice::Alongside )
++    {
++        // The new ones are not there yet: onLeave() puts them after the one that shrinks.
++        const Partition* shrunk = findPartitionByPath( { device },
++                                                       m_beforePartitionBarsView->selectionModel()
++                                                           ->currentIndex()
++                                                           .data( PartitionModel::PartitionPathRole )
++                                                           .toString() );
++        if ( PartUtils::isInUseByWindows( shrunk ) )
++        {
++            return windowsInUse( shrunk );
++        }
++        if ( shrunk && !shrunk->roles().has( PartitionRole::Logical ) )
++        {
++            primaries += m_core->partitionLayout().count( encrypted );
++        }
++    }
++    if ( primaries <= table->maxPrimaries() )
++    {
++        return QString();
++    }
++
++    QString text = tr( "This storage device can hold %1 primary partitions at most, "
++                       "and this choice would leave it with %2." )
++                       .arg( table->maxPrimaries() )
++                       .arg( primaries );
++    if ( encrypted )
++    {
++        text += ' ' + tr( "Without encryption, the system needs one partition less." );
++    }
++    return text + ' ' + tr( "You can also replace a partition, or erase the storage device." );
++}
++
+ bool
+ ChoicePage::isNextEnabled() const
+ {
+diff --git a/src/modules/partition/gui/ChoicePage.h b/src/modules/partition/gui/ChoicePage.h
+index 6a777e2..1623b44 100644
+--- a/src/modules/partition/gui/ChoicePage.h
++++ b/src/modules/partition/gui/ChoicePage.h
+@@ -74,6 +74,18 @@ public:
+      */
+     bool isNextEnabled() const;
+ 
++    /// @brief Pulso: what to do when the partition to resize belongs to a Windows that is not shut down.
++    static QString windowsInUse( const Partition* partition );
++
++    /**
++     * @brief Pulso: why the choice cannot be carried out, for the user.
++     *
++     * Empty if there is no problem. Upstream accepts a choice that leaves an
++     * MS-DOS partition table with more than four primary partitions, and
++     * fails while installing.
++     */
++    QString problem();
++
+     /**
+      * @brief onLeave runs when control passes from this page to another one.
+      */
+diff --git a/src/modules/partition/gui/PartitionPage.cpp b/src/modules/partition/gui/PartitionPage.cpp
+index a5f4365..d190471 100644
+--- a/src/modules/partition/gui/PartitionPage.cpp
++++ b/src/modules/partition/gui/PartitionPage.cpp
+@@ -458,7 +458,6 @@ void
+ PartitionPage::onRevertClicked()
+ {
+     ScanningDialog::run(
+-        QtConcurrent::run(
+             [ this ]
+             {
+                 QMutexLocker locker( &m_revertMutex );
+@@ -467,7 +466,7 @@ PartitionPage::onRevertClicked()
+                 m_core->revertAllDevices();
+                 m_ui->deviceComboBox->setCurrentIndex( ( oldIndex < 0 ) ? 0 : oldIndex );
+                 updateFromCurrentDevice();
+-            } ),
++            },
+         [ this ]
+         {
+             m_lastSelectedBootLoaderIndex = -1;
+diff --git a/src/modules/partition/gui/ScanningDialog.cpp b/src/modules/partition/gui/ScanningDialog.cpp
+index ce8de22..503f48a 100644
+--- a/src/modules/partition/gui/ScanningDialog.cpp
++++ b/src/modules/partition/gui/ScanningDialog.cpp
+@@ -13,9 +13,8 @@
+ #include "widgets/waitingspinnerwidget.h"
+ 
+ #include <QBoxLayout>
+-#include <QFutureWatcher>
+ #include <QLabel>
+-#include <QtConcurrent/QtConcurrent>
++#include <QTimer>
+ 
+ 
+ ScanningDialog::ScanningDialog( const QString& text, const QString& windowTitle, QWidget* parent )
+@@ -37,7 +36,7 @@ ScanningDialog::ScanningDialog( const QString& text, const QString& windowTitle,
+ 
+ 
+ void
+-ScanningDialog::run( const QFuture< void >& future,
++ScanningDialog::run( const std::function< void() >& job,
+                      const QString& text,
+                      const QString& windowTitle,
+                      const std::function< void() >& callback,
+@@ -46,27 +45,35 @@ ScanningDialog::run( const QFuture< void >& future,
+     ScanningDialog* theDialog = new ScanningDialog( text, windowTitle, parent );
+     theDialog->show();
+ 
+-    QFutureWatcher< void >* watcher = new QFutureWatcher< void >();
+-    connect( watcher,
+-             &QFutureWatcher< void >::finished,
++    static bool busy = false;
++    QTimer* timer = new QTimer( theDialog );
++    connect( timer,
++             &QTimer::timeout,
+              theDialog,
+-             [ watcher, theDialog, callback ]
++             [ timer, theDialog, job, callback ]
+              {
+-                 watcher->deleteLater();
++                 if ( busy )
++                 {
++                     return;
++                 }
++                 timer->stop();
++                 busy = true;
++                 job();
++                 busy = false;
+                  theDialog->hide();
+                  theDialog->deleteLater();
+                  callback();
+              } );
+ 
+-    watcher->setFuture( future );
++    timer->start( 50 );
+ }
+ 
+ 
+ void
+-ScanningDialog::run( const QFuture< void >& future, const std::function< void() >& callback, QWidget* parent )
++ScanningDialog::run( const std::function< void() >& job, const std::function< void() >& callback, QWidget* parent )
+ {
+     ScanningDialog::run(
+-        future, tr( "Scanning storage devices…", "@status" ), tr( "Partitioning…", "@status" ), callback, parent );
++        job, tr( "Scanning storage devices…", "@status" ), tr( "Partitioning…", "@status" ), callback, parent );
+ }
+ 
+ void
+diff --git a/src/modules/partition/gui/ScanningDialog.h b/src/modules/partition/gui/ScanningDialog.h
+index 757b94e..f7e799a 100644
+--- a/src/modules/partition/gui/ScanningDialog.h
++++ b/src/modules/partition/gui/ScanningDialog.h
+@@ -11,7 +11,6 @@
+ #define SCANNINGDIALOG_H
+ 
+ #include <QDialog>
+-#include <QFuture>
+ 
+ #include <functional>
+ 
+@@ -21,20 +20,28 @@ class ScanningDialog : public QDialog
+ public:
+     explicit ScanningDialog( const QString& text, const QString& windowTitle, QWidget* parent = nullptr );
+ 
++    /** @brief Does @p job with the dialog on screen, and then @p callback.
++     *
++     * Pulso: the job runs in the thread of the window, and one at a time. It
++     * frees the partitions that the window is painting, so in another thread
++     * the installer crashed once in a while. The window keeps responding,
++     * because KPMcore runs its commands with an event loop.
++     */
+     static void run(
+-        const QFuture< void >& future,
++        const std::function< void() >& job,
+         const QString& text,
+         const QString& windowTitle,
+         const std::function< void() >& callback = [] {},
+         QWidget* parent = nullptr );
+ 
+     static void run(
+-        const QFuture< void >& future,
++        const std::function< void() >& job,
+         const std::function< void() >& callback = [] {},
+         QWidget* parent = nullptr );
+ 
+ public slots:
+     void setVisible( bool visible ) override;
++    void reject() override {}  // Pulso: Esc does not stop the job
+ 
+ signals:
+     void visibilityChanged();

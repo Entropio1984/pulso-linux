@@ -27,6 +27,10 @@ id builder >/dev/null 2>&1 || useradd -G xbuilder -M builder
 
 # void-packages: solo la revisión pedida, sin historia.
 if [ ! -d "$VP/.git" ]; then
+	# La carpeta puede venir de la caché de la CI, con otro dueño, y git no
+	# trabaja en una ajena.
+	mkdir -p "$VP"
+	chown "$(id -u):$(id -g)" "$VP"
 	git init -q "$VP"
 	git -C "$VP" remote add origin https://github.com/void-linux/void-packages
 	git -C "$VP" fetch -q --depth 1 origin "$VOID_PACKAGES_REV"
@@ -67,6 +71,20 @@ if [ ! -d masterdir-x86_64 ] && [ ! -d masterdir ]; then
 	sudo -Eu builder ./xbps-src binary-bootstrap 2>&1 | tee "$REGISTROS/binary-bootstrap.log"
 fi
 
+# Un parche que no entra: qué quería cambiar, y qué hay ahí en la versión que
+# se está compilando.
+mostrar_rechazos() {
+	find "$VP"/masterdir*/builddir -name '*.rej' | while read -r r; do
+		echo "::group::No entró un cambio en ${r##*/builddir/}"
+		cat "$r"
+		echo "--- lo que hay ahí:"
+		sed -n 's/^@@ -\([0-9]*\).*/\1/p' "$r" | while read -r n; do
+			awk -v n="$n" 'FNR > n - 30 && FNR < n + 45 { print FNR ": " $0 }' "${r%.rej}"
+		done
+		echo "::endgroup::"
+	done
+}
+
 estado=0
 for p in "$@"; do
 	echo "::group::xbps-src pkg $p"
@@ -77,6 +95,7 @@ for p in "$@"; do
 	else
 		echo "::endgroup::"
 		echo "::error title=xbps-src::No se pudo compilar $p (ver salida/registros/xbps-src-$p.log)"
+		mostrar_rechazos
 		estado=1
 	fi
 done

@@ -1,7 +1,7 @@
 """Qué se ve en la pantalla mientras arranca un equipo con pulso-plymouth.
 
-Lo usan F1-9 (../fase0/instalacion/qemu-instalado.py), F1-4 (f1-4-qemu.py)
-y F1-7 (f1-7-qemu.py). Sacan una captura tras otra desde afuera; aquí se
+Lo usan F1-4 (f1-4-qemu.py), F1-7 (f1-7-qemu.py) y F1-9, que va dentro de
+f1-10-qemu.py. Sacan una captura tras otra desde afuera; aquí se
 decide qué es cada una, se miden los tramos y se arma la hoja para mirarlos.
 """
 import time
@@ -130,9 +130,13 @@ class Cuadros:
     def a_medias(self, desde=1.5):
         """(cuántos, de cuántos) cuadros de la animación no tienen el fondo
         entero, sin contar los primeros DESDE segundos: el tema lo pinta
-        otra vez en el primer medio segundo, por si se perdió."""
-        son = [c for c in self.lista if c[1] in ANIMACION]
-        son = [c for c in son if c[0] - son[0][0] > desde] or son[-1:]
+        otra vez en el primer medio segundo, por si se perdió. Tampoco cuenta
+        el primero cada vez que aparece el logo, que puede haber salido a
+        medio dibujar: un fondo que falta sigue faltando en los de después."""
+        primero, ultimo = self.animacion()
+        son = [c for antes, c in zip(self.lista, self.lista[1:])
+               if antes[1] in ANIMACION and c[1] in ANIMACION and c[0] - self.lista[primero][0] > desde]
+        son = son or [self.lista[ultimo]]
         return sum(1 for c in son if not c[2]), len(son)
 
     def cierre(self, inicio):

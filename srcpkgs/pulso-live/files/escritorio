@@ -1,0 +1,12 @@
+#!/bin/sh
+# Al entrar a la live, deja el instalador en el escritorio. XFCE desconfía de
+# los lanzadores que no conoce, y pregunta antes de abrirlos: con la suma del
+# archivo anotada, no.
+
+# La carpeta la crea este mismo programa, que quizás todavía no corrió: XFCE
+# abre todo lo del inicio a la vez.
+xdg-user-dirs-update
+f=$(xdg-user-dir DESKTOP)/pulso-install.desktop
+cp /usr/share/applications/pulso-install.desktop "$f"
+chmod 755 "$f"
+gio set "$f" metadata::xfce-exe-checksum "$(sha256sum "$f" | cut -d ' ' -f 1)"

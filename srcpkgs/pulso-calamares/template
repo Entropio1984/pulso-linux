@@ -11,6 +11,9 @@
 #   los módulos de Python, como con Boost.Python (files/estado-pybind11.py;
 #   fase 0, F0-5). Sin eso, pulsoextras no puede decir qué está haciendo
 #   durante una compilación DKMS larga.
+# - La pantalla de particiones con lo que Pulso necesita, los botones de la
+#   primera pantalla traducidos y textos propios: patches/, y cada archivo
+#   dice para qué es.
 # El nombre lleva el prefijo pulso- para no chocar si Void empaqueta un
 # día "calamares".
 #
@@ -18,7 +21,7 @@
 # verificó (CALAMARES_SHA512 en config.env).
 pkgname=pulso-calamares
 version=3.4.3
-revision=3
+revision=4
 build_style=cmake
 configure_args="-DWITH_QT6=ON -DWITH_PYTHON=ON -DWITH_PYBIND11=ON
  -DBUILD_TESTING=OFF -DBUILD_SCHEMA_TESTING=OFF -DBUILD_CRASH_REPORTING=OFF
@@ -28,7 +31,7 @@ hostmakedepends="extra-cmake-modules gettext pkg-config python3 qt6-base qt6-too
 makedepends="qt6-base-devel qt6-svg-devel qt6-declarative-devel qt6-tools-devel
  kf6-kcoreaddons-devel kf6-kcrash-devel kf6-kconfig-devel kf6-ki18n-devel
  kf6-kwidgetsaddons-devel kpmcore-devel polkit-qt6-devel yaml-cpp-devel
- python3-devel libpwquality-devel"
+ python3-devel libpwquality-devel libparted-devel"
 # Lo que Calamares llama como programa (xbps-src ya agrega las
 # bibliotecas que enlaza): rsync para unpackfs, las herramientas de
 # sistemas de archivos y la lista de teclados de X.

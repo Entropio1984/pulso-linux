@@ -1,0 +1,12 @@
+# Los textos de Calamares que Pulso cambia también en inglés.
+msgid ""
+msgstr ""
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Qt-Contexts: true\n"
+
+msgctxt "FinishedPage|@info"
+msgid "<h1>All done.</h1><br/>%1 has been installed on your computer.<br/>You may now restart into your new system, or continue using the %2 Live environment."
+msgstr "<h1>All done.</h1><br/>%1 is now installed on this computer.<br/><br/>When you restart, remove the USB drive as soon as the screen turns off, so that the computer starts from its disk. If you would rather keep trying %2 from the USB drive, you can restart later."

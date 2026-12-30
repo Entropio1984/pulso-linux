@@ -1,0 +1,56 @@
+#!/bin/sh
+# El instalador de Pulso Linux.
+#
+#   pulso-install       lo abre
+#   pulso-install --post-copia RAIZ IDIOMA TECLADO FORMATOS [DISCO]
+#                       lo que falta después de copiar el sistema al disco.
+#                       Lo usan los instaladores, no la persona.
+set -eu
+
+if [ "${1:-}" = --post-copia ]; then
+	shift
+	exec /usr/libexec/pulso-live/post-copia "$@"
+fi
+
+# shellcheck disable=SC2034 # la usa texto.sh
+TEXTOS=pulso-live
+# shellcheck source=../../pulso-base/files/texto.sh
+. /usr/share/pulso/texto.sh
+
+if [ -z "${DISPLAY:-}" ]; then
+	printf '%s\n' "$(_ 'El instalador se abre desde el escritorio.')" >&2
+	exit 1
+fi
+# En la live, sudo no pide la clave. La variable le dice al escritorio que la
+# ventana ya abrió, y que puede quitar el puntero de espera.
+if [ "$(id -u)" -ne 0 ]; then
+	estado=0
+	sudo -n env "DESKTOP_STARTUP_ID=${DESKTOP_STARTUP_ID:-}" "$0" "$@" || estado=$?
+	# 128 o más: no lo cerró la persona, se cayó.
+	[ "$estado" -lt 128 ] ||
+		notify-send -u critical -i pulso-linux "$(_ 'El instalador se cerró por una falla')" \
+			"$(_ 'Ábrelo otra vez desde el escritorio: vuelve a empezar sin problema.')"
+	exit "$estado"
+fi
+
+# El candado es para que un segundo clic no abra otro instalador mientras el
+# primero está cargando.
+[ -n "${PULSO_CANDADO:-}" ] || PULSO_CANDADO=si exec flock -n -o /run/pulso/instalador "$0"
+# Si se cayó a la mitad, el disco quedó montado, y así no lo ofrecería para
+# empezar de nuevo.
+for r in /tmp/calamares-root-*; do
+	[ -d "$r" ] || continue
+	disco=$(findmnt -n -o SOURCE "$r" || true)
+	umount -R "$r" || umount -R -l "$r" || true
+	case $disco in /dev/mapper/*) cryptsetup close "$disco" || true ;; esac
+	rmdir "$r" || true
+done
+# Las láminas se dibujan sin OpenGL: un controlador de video con problemas no
+# puede cerrar el instalador a mitad de la copia.
+export QT_QUICK_BACKEND=software
+# Cerrar la tapa a mitad de la copia no suspende el equipo: al volver, la
+# memoria USB podría no estar. El sh es para saber si se cayó: a eso,
+# elogind-inhibit lo cuenta como un error cualquiera.
+sin_dormir="elogind-inhibit --what=idle:sleep:handle-lid-switch --who=pulso-install"
+$sin_dormir true 2> /dev/null || sin_dormir=
+exec $sin_dormir sh -c 'calamares -D 6; exit $?'
