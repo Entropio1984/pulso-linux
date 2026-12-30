@@ -93,14 +93,19 @@ revisa que sea la pareja de la privada.
 3. Firma, sube y, al final, instala todo desde la dirección real en un
    Void limpio. Si eso falla, vuelve solo el índice anterior.
 
+Puede quedarse varios minutos esperando sin que pase nada malo: GitHub
+muestra cada cambio con atraso, y el flujo no sigue hasta verlo. Mientras
+tanto los equipos usan el índice anterior.
+
 No publica si la CI no terminó bien en ese mismo commit.
 
 ## Volver atrás
 
 Si un paquete publicado da problemas: el mismo flujo, con la acción
-**volver**. Los equipos dejan de ver la última publicación. Los que ya la
-instalaron se quedan con ella, porque xbps no baja de versión solo: para
-esos hay que publicar la corrección con una `revision` más alta.
+**volver**. A los pocos minutos los equipos dejan de ver la última
+publicación. Los que ya la instalaron se quedan con ella, porque xbps no
+baja de versión solo: para esos hay que publicar la corrección con una
+`revision` más alta.
 
 ## Si cambia una plantilla
 
@@ -119,7 +124,7 @@ no les llegaría nunca.
 | `firmar.sh` | Firma en un contenedor sin red, con la clave solo en memoria | el flujo, ya aprobado |
 | `indice.sh` | Agrega los paquetes al índice de xbps y los firma. Lo llama `firmar.sh` | |
 | `firmas.sh` | Revisa con `openssl` que la clave sea la pareja de la pública y que cada firma sea buena | |
-| `publicar.py` | Sube a la Release y cambia el índice sin borrarlo antes. También vuelve atrás | el flujo |
+| `publicar.py` | Lee lo publicado, sube a la Release y cambia el índice sin borrarlo antes. También vuelve atrás | la CI y el flujo |
 | `clave-plist.py` | Pasa la clave pública al formato de xbps, para que los equipos la traigan puesta | las pruebas y, desde la parte 2, `pulso-base` |
 
 Las pruebas están en [`pruebas/fase1`](../pruebas/fase1): `f1-1-firma.sh`,

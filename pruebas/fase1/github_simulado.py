@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """Un GitHub de mentira, con lo justo de las Releases: la API que usa
 repo/publicar.py y la descarga pública que usan los equipos (contesta 302 a
-otra dirección, que acepta Range, como la de verdad).
+otra dirección, que acepta Range e If-Modified-Since y rechaza la clave de
+acceso, como la de verdad).
 
 Sirve para lo que en GitHub no se puede provocar: que una llamada falle,
 que se pierda la respuesta, que una subida quede a medias o que todo se
-corte en un punto exacto de la publicación.
+corte en un punto exacto de la publicación. También imita el atraso de la
+dirección pública: con "guarda", recuerda cada respuesta esos segundos,
+hasta los 404, y cada conexión le puede tocar a otro de sus "sitios".
 
 Se usa como módulo (Servidor) o suelto:
   github_simulado.py PUERTO CARPETA   reparte los archivos de la carpeta en
                                       /pulso/pulso/releases/download/repo/
 """
+import email.utils
 import hashlib
 import http.server
 import json
@@ -22,13 +26,17 @@ import urllib.parse
 
 
 class Servidor:
-    def __init__(self, puerto=0):
+    def __init__(self, puerto=0, guarda=0, sitios=1):
         self.releases = {}      # etiqueta: {"id": n, "assets": {id: archivo}}
         self.contador = 100
+        self.reloj = 0          # hora de la última subida
         self.escrituras = 0     # llamadas que cambian algo, desde "armar"
         self.fallas = None      # (primera, última, modo)
         self.caido = False      # nada contesta, ni las lecturas
         self.vistos = []        # índice visible después de cada escritura
+        self.guarda = guarda    # segundos que la dirección pública va atrasada
+        self.guardado = [{} for _ in range(sitios)]
+        self.turno = 0
         self.candado = threading.RLock()
         servidor = self
 
@@ -92,7 +100,10 @@ class Servidor:
 
     def agregar(self, etiqueta, nombre, datos, estado="uploaded"):
         self.contador += 1
-        a = {"id": self.contador, "name": nombre, "datos": datos, "state": estado,
+        # Las fechas de HTTP van de a un segundo: dos subidas seguidas no
+        # pueden tener la misma, porque la segunda parecería no ser nueva.
+        self.reloj = max(self.reloj + 1, int(time.time()))
+        a = {"id": self.contador, "name": nombre, "datos": datos, "state": estado, "mtime": self.reloj,
              "size": len(datos) if estado == "uploaded" else 0,
              "digest": "sha256:" + hashlib.sha256(datos).hexdigest(),
              "created_at": f"2026-12-30T00:00:00.{self.contador:06d}Z"}
@@ -101,7 +112,7 @@ class Servidor:
 
     @staticmethod
     def publico(a):
-        return {k: v for k, v in a.items() if k != "datos"}
+        return {k: v for k, v in a.items() if k not in ("datos", "mtime")}
 
     def buscar_id(self, numero):
         for r in self.releases.values():
@@ -137,7 +148,7 @@ class Servidor:
                 return self.contestar(m, 502, {"message": "falla provocada"})
             if u.path.startswith("/blob/"):
                 return self.blob(m, int(u.path.split("/")[2]))
-            codigo, datos = self.api(metodo, u, cuerpo)
+            codigo, datos = self.api(metodo, u, cuerpo, m.headers.get("Accept", ""))
             if metodo != "GET":
                 self.vistos.append(self.indice())
             if falla == "perdida":
@@ -176,32 +187,53 @@ class Servidor:
 
     def blob(self, m, numero):
         _, a = self.buscar_id(numero)
+        if m.headers.get("Authorization"):
+            return self.contestar(m, 400, {"message": "Only one auth mechanism allowed"})
         if not a:
             return self.contestar(m, 404, {"message": "Not Found"})
-        datos, inicio = a["datos"], 0
+        desde_cuando = m.headers.get("If-Modified-Since")
+        if desde_cuando and a["mtime"] <= email.utils.parsedate_to_datetime(desde_cuando).timestamp():
+            m.send_response(304)
+            m.send_header("Content-Length", "0")
+            m.end_headers()
+            return None
+        datos, inicio, fin = a["datos"], 0, len(a["datos"]) - 1
         rango = m.headers.get("Range")
         if rango and rango.startswith("bytes="):
-            inicio = int(rango[6:].split("-")[0])
+            desde, hasta = rango[6:].split("-")
+            inicio, fin = int(desde), min(fin, int(hasta or fin))
             if inicio >= len(datos):
                 return self.contestar(m, 416, {"message": "Range"})
             m.send_response(206)
-            m.send_header("Content-Range", f"bytes {inicio}-{len(datos) - 1}/{len(datos)}")
+            m.send_header("Content-Range", f"bytes {inicio}-{fin}/{len(datos)}")
         else:
             m.send_response(200)
-        m.send_header("Content-Length", str(len(datos) - inicio))
-        m.send_header("Last-Modified", m.date_time_string(int(a.get("mtime", time.time()))))
+        m.send_header("Content-Length", str(fin + 1 - inicio))
+        m.send_header("Last-Modified", m.date_time_string(a["mtime"]))
         m.end_headers()
-        m.wfile.write(datos[inicio:])
+        m.wfile.write(datos[inicio:fin + 1])
         return None
 
-    def api(self, metodo, u, cuerpo):
+    def publica(self, etiqueta, nombre):
+        """Lo que contesta la dirección pública."""
+        self.turno += 1
+        guardado, ahora = self.guardado[self.turno % len(self.guardado)], time.monotonic()
+        hasta, respuesta = guardado.get((etiqueta, nombre), (0, None))
+        if ahora < hasta:
+            return respuesta
+        a = self.archivo(etiqueta, nombre) if etiqueta in self.releases else None
+        respuesta = ((302, f"{self.base}/blob/{a['id']}?sig=abc%2Bdef&se=2026") if a
+                     else (404, {"message": "Not Found"}))
+        guardado[etiqueta, nombre] = ahora + self.guarda, respuesta
+        return respuesta
+
+    def api(self, metodo, u, cuerpo, acepta=""):
         p = [urllib.parse.unquote(x) for x in u.path.strip("/").split("/")]
         q = urllib.parse.parse_qs(u.query)
         no_esta = (404, {"message": "Not Found"})
         # /DUEÑO/REPO/releases/download/ETIQUETA/NOMBRE
         if metodo == "GET" and p[2:4] == ["releases", "download"]:
-            a = self.archivo(p[4], p[5]) if p[4] in self.releases else None
-            return (302, f"{self.base}/blob/{a['id']}?sig=abc%2Bdef&se=2026") if a else no_esta
+            return self.publica(p[4], p[5])
         if p[0] == "subidas":  # /subidas/ID?name=
             etiqueta = next((e for e, r in self.releases.items() if r["id"] == int(p[1])), None)
             nombre = q["name"][0]
@@ -232,6 +264,8 @@ class Servidor:
                 if any(x["name"] == nombre and x is not a for x in r["assets"].values()):
                     return 422, {"message": "Validation Failed", "errors": [{"code": "already_exists"}]}
                 a["name"] = nombre
+            if metodo == "GET" and acepta == "application/octet-stream":
+                return 302, f"{self.base}/blob/{a['id']}?sig=abc%2Bdef&se=2026"
             return 200, self.publico(a)
         if metodo == "GET" and resto[1:] == ["assets"]:
             r = next(r for r in self.releases.values() if r["id"] == int(resto[0]))
@@ -258,11 +292,12 @@ def main():
             return None
         with open(ruta, "rb") as f:
             datos = f.read()
-        s.releases["repo"]["assets"] = {i: a for i, a in s.releases["repo"]["assets"].items()
-                                        if a["name"] != nombre}
-        a = s.agregar("repo", nombre, datos)
-        a["mtime"] = os.stat(ruta).st_mtime
-        return a
+        antes = next((a for a in s.releases["repo"]["assets"].values() if a["name"] == nombre), None)
+        if antes and antes["datos"] == datos:
+            return antes
+        if antes:
+            del s.releases["repo"]["assets"][antes["id"]]
+        return s.agregar("repo", nombre, datos)
 
     s.archivo = archivo
     s.http.serve_forever()

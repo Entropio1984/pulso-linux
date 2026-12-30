@@ -7,30 +7,24 @@
 # pruebas), el flujo "Publicar paquetes" (recién publicado) y la revisión
 # semanal (lo publicado contra el Void de hoy).
 #
-# Requiere: sh ci/preparar-void.sh bash python3 openssl curl \
+# Requiere: sh ci/preparar-void.sh bash python3 openssl \
 #             void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree
-# Uso: bash pruebas/fase1/instalar-publicado.sh DIRECCIÓN CLAVE_PÚBLICA
+# Uso: bash pruebas/fase1/instalar-publicado.sh DIRECCIÓN CLAVE_PÚBLICA CARPETA
+#   CARPETA  lo publicado, según "repo/publicar.py estado" (x86_64-repodata y
+#            publicado.json)
 set -uo pipefail
 
 RAIZ=$(cd "$(dirname "$0")/../.." && pwd)
-URL=$1 CLAVE=$2
+URL=$1 CLAVE=$2 PUBLICADO=$3
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
 echo "repository=$URL" > /etc/xbps.d/00-pulso.conf
 python3 "$RAIZ/repo/clave-plist.py" "$CLAVE" /var/db/xbps/keys
 
-# xbps termina en 0 aunque falte un índice: se mira lo que escribe.
-for intento in 1 2 3 4; do
-	xbps-install -S < /dev/null > "$T/sync" 2>&1
-	grep -q 'ERROR: \[reposync\]' "$T/sync" || break
-	grep ERROR "$T/sync"
-	[ "$intento" -lt 4 ] || exit 1
-	sleep 5
-done
+sh "$RAIZ/pruebas/fase1/sincronizar.sh" "$PUBLICADO/x86_64-repodata" || exit 1
 
-curl -fsSL --retry 5 --retry-all-errors "$URL/publicado.json" > "$T/publicado.json" || exit 1
-python3 - "$T/publicado.json" > "$T/lista" <<'PY'
+python3 - "$PUBLICADO/publicado.json" > "$T/lista" <<'PY'
 import json, os, re, sys
 for d in json.load(open(sys.argv[1], encoding="utf-8")).values():
     for a in d["archivos"]:

@@ -2,7 +2,8 @@
 # F1-2, segunda parte: publica en una Release de verdad (repo-pruebas) los
 # paquetes que compiló la CI, y mira qué ve un equipo con Void: si se
 # instala todo desde la dirección pública, si le llegan las versiones
-# nuevas y cuánto tiempo falta el índice durante el cambio.
+# nuevas, cuánto tiempo falta el índice durante el cambio y cuánto tarda en
+# verse cada publicación.
 #
 # Usa los mismos programas que el flujo "Publicar paquetes" y en el mismo
 # orden (plan.py juntar, firmar.sh, publicar.py), con una clave de un solo
@@ -67,9 +68,12 @@ for x in 1:1_1:primera 2:2_1:segunda 3:3_1:tercera repetida:3_1:cambiada; do
 done
 cp -a "$PAQUETES"/. "$S/1/nuevos/"
 
-# firmada CARPETA [--publicado DIRECCIÓN]: queda en CARPETA/repo.
+# firmada CARPETA [ESTADO]: agrega lo nuevo a lo publicado y queda en
+# CARPETA/repo. Con ESTADO usa esa lectura de lo publicado, no la de ahora.
 firmada() {
-	python3 "$RAIZ/repo/plan.py" juntar "$S/$1" "${@:2}" &&
+	local estado=${2:-$S/$1/publicado}
+	[ $# -eq 2 ] || publicar estado "$E" "$estado" || return 1
+	python3 "$RAIZ/repo/plan.py" juntar "$S/$1" --publicado "$estado/publicado.json" &&
 		PULSO_CLAVE=$(cat "$T/clave/pulso.pem") XBPS_PASSPHRASE=$FRASE \
 			bash "$RAIZ/repo/firmar.sh" "$S/$1" "$S/$1/repo" "$S/pulso.pub.pem"
 }
@@ -77,33 +81,30 @@ firmada() {
 # --- un equipo con Void, encendido durante toda la prueba -------------------------
 VOID_DOCKER_EXTRA="-d --name equipo" "$RAIZ/ci/en-void.sh" sleep 3600 >/dev/null || fatal "no arrancó el equipo de prueba"
 equipo() { docker exec equipo "$@" < /dev/null; }
-equipo sh ci/preparar-void.sh bash python3 openssl curl void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree > "$DIR_PRUEBA/equipo.log" 2>&1 || {
+equipo sh ci/preparar-void.sh bash python3 openssl void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree > "$DIR_PRUEBA/equipo.log" 2>&1 || {
 	tail -n 30 "$DIR_PRUEBA/equipo.log"
 	fatal "no se pudo preparar el equipo de prueba"
 }
 
-# sincronizar: xbps-install -S como lo va a hacer pulso-updater. xbps
-# termina en 0 aunque falte un índice: se mira lo que escribe.
+# sincronizar PUBLICACIÓN QUÉ: hasta que el equipo tenga ese índice.
 sincronizar() {
-	for _ in 1 2 3 4; do
-		equipo xbps-install -S > "$DIR_PRUEBA/sincronizar.log" 2>&1
-		grep -q 'ERROR: \[reposync\]' "$DIR_PRUEBA/sincronizar.log" || return 0
-		grep 'ERROR' "$DIR_PRUEBA/sincronizar.log"
-		sleep 5
-	done
-	return 1
+	local tardo
+	tardo=$(equipo sh pruebas/fase1/sincronizar.sh "salida/publicaciones/$1/repo/x86_64-repodata") || return 1
+	dato "$2: $tardo"
 }
 version_instalada() { equipo xbps-query -p pkgver "$N" 2>/dev/null; }
 
 # --- primera publicación, con todos los paquetes ----------------------------------
 publicar vaciar "$E"
-if firmada 1 --publicado "$URL/publicado.json" && publicar publicar "$E" "$S/1/repo"; then
+# Alguien pide el índice antes de que exista: GitHub se acuerda de que no estaba.
+curl -sS -o /dev/null -w 'antes de publicar, el índice da %{http_code}\n' "$URL/x86_64-repodata"
+if firmada 1 && publicar publicar "$E" "$S/1/repo"; then
 	pasa "la primera publicación se firma sin red, termina y se ve en la dirección pública"
 else
 	fatal "la primera publicación no terminó"
 fi
 
-if equipo bash pruebas/fase1/instalar-publicado.sh "$URL" salida/publicaciones/pulso.pub.pem; then
+if equipo bash pruebas/fase1/instalar-publicado.sh "$URL" salida/publicaciones/pulso.pub.pem salida/publicaciones/1/repo; then
 	pasa "todos los paquetes se instalan desde la Release en un Void limpio, sin preguntar por la clave, y xbps-pkgdb no se queja"
 else
 	falla "no se pudo instalar todo desde la Release"
@@ -120,7 +121,7 @@ fi
 
 # --- dos publicaciones más, con el índice vigilado --------------------------------
 for n in 2 3; do
-	firmada "$n" --publicado "$URL/publicado.json" || fatal "no se pudo firmar la publicación $n"
+	firmada "$n" || fatal "no se pudo firmar la publicación $n"
 	python3 "$RAIZ/pruebas/fase1/vigilar-indice.py" "$URL/x86_64-repodata" "$DIR_PRUEBA/vigia-$n.json" > "$DIR_PRUEBA/vigia-$n.txt" &
 	VIGIA=$!
 	sleep 2
@@ -137,7 +138,7 @@ for n in 2 3; do
 	else
 		falla "publicación $n: código $estado, hueco de $hueco s"
 	fi
-	sincronizar && equipo xbps-install -uy "$N" > "$DIR_PRUEBA/actualizar-$n.log" 2>&1
+	sincronizar "$n" "publicación $n" && equipo xbps-install -uy "$N" > "$DIR_PRUEBA/actualizar-$n.log" 2>&1
 	if [ "$(version_instalada)" = "$N-${n}_1" ]; then
 		pasa "publicación $n: al equipo le llega la versión nueva"
 	else
@@ -153,19 +154,18 @@ else
 fi
 
 # --- lo que se tiene que rechazar, y volver atrás -----------------------------------
-# Sin --publicado, firmar.sh no sabe que esa versión ya existe (con él la
-# rechaza antes: F1-1). Acá se mira que publicar.py también lo haga.
-firmada repetida || fatal "no se pudo firmar la repetida"
-antes=$(curl -sSL "$URL/x86_64-repodata" | sha256sum)
+# Con lo publicado antes de la 3, firmar.sh no sabe que esa versión ya existe
+# (si lo sabe, la rechaza él: F1-1). Acá se mira que publicar.py también.
+firmada repetida "$S/3/publicado" || fatal "no se pudo firmar la repetida"
 if publicar publicar "$E" "$S/repetida/repo"; then
 	falla "aceptó la misma versión con otro contenido"
-elif [ "$antes" = "$(curl -sSL "$URL/x86_64-repodata" | sha256sum)" ]; then
+elif publicar estado "$E" "$S/despues" && cmp "$S/despues/x86_64-repodata" "$S/3/repo/x86_64-repodata"; then
 	pasa "la misma versión con otro contenido se rechaza y el índice queda igual"
 else
 	falla "se rechazó, pero el índice cambió"
 fi
 
-if publicar volver "$E" && sincronizar &&
+if publicar volver "$E" && sincronizar 2 volver &&
 	[ "$(equipo xbps-query -R -p pkgver "$N")" = "$N-2_1" ]; then
 	pasa "volver deja el índice de la publicación anterior y el equipo lo ve"
 else

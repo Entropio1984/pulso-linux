@@ -27,7 +27,7 @@ printf '%s\n' "$PULSO_CLAVE" | tr -d '\r' > "$T/clave"
 unset PULSO_CLAVE
 bash "$RAIZ/repo/firmas.sh" pareja "$T/clave" "$publica"
 
-for f in x86_64-repodata publicado.json; do
+for f in x86_64-repodata publicado.json desde.txt; do
 	[ ! -e "$carpeta/$f" ] || cp "$carpeta/$f" "$salida/"
 done
 

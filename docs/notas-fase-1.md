@@ -83,6 +83,13 @@ revisión:
   publicación ya hay un `.anterior` más viejo: se borra justo antes del
   primer cambio, porque GitHub no acepta dos archivos con el mismo
   nombre.
+- ✏️ **Se publica sin fiarse de la dirección pública,** que en GitHub va
+  unos minutos atrasada (abajo, "Comprobado"). Lo publicado se lee por la
+  API. Cada índice nuevo lleva anotado de cuál salió, y no se pone si el
+  que está es otro. Después de cada cambio se espera, hasta 15 minutos, a
+  que se vea; si no se ve, vuelve el anterior.
+- ✏️ **Volver atrás sube otra vez el índice anterior,** en vez de
+  cambiarle el nombre, para que tenga la fecha de ese día.
 - ✏️ **Un repositorio por Release.** Una Release es una sola carpeta, y
   xbps llama siempre `x86_64-repodata` al índice. En `repo` van todos los
   paquetes de Pulso, también los `-32bit` y los de NVIDIA. Lo que no
@@ -132,6 +139,22 @@ revisión:
   falta algo, `xbps-src` falla sin compilarlo.
 - ✅ **`xbps-rindex -c` borra del índice** lo que no esté en la carpeta:
   no se usa al publicar por partes.
+- ✏️ ✅ **La dirección pública de una Release va atrasada.** GitHub guarda
+  cada respuesta por un tiempo, también los "no existe", y no todos los
+  pedidos llegan al mismo servidor: un índice recién subido siguió dando
+  404 casi dos minutos en unos pedidos, cuando otros ya lo veían. A los
+  equipos no les afecta: ven el índice anterior, y sus paquetes siguen
+  ahí. A la publicación sí. En la primera prueba real, la segunda
+  publicación leyó que no había nada publicado y armó un índice con un
+  paquete de los nueve.
+- ✅ **El índice no falta durante el cambio.** En esa misma prueba, dos
+  publicaciones con un pedido cada 0,2 s: ninguno de los 304 se quedó sin
+  índice.
+- ✅ **xbps le dice al servidor de cuándo es el índice que ya tiene,** y
+  un servidor le contesta que no hay nada nuevo si el suyo es más viejo.
+  Con GitHub no pasa, porque xbps 0.60.7 no repite la fecha después de una
+  redirección. En un espejo sin redirección, un equipo se quedó con el
+  índice retirado.
 - 📖 En un repositorio público son gratis los
   [*environments* con aprobación](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments),
   y un trabajo no ve sus secretos hasta que se aprueba. Una
@@ -140,8 +163,9 @@ revisión:
 
 ### Falta comprobar
 
-- 🔎 Cuánto tiempo falta el índice entre los dos cambios de nombre, en
-  una Release de verdad. Se prueba en una aparte (`repo-pruebas`).
+- 🔎 El flujo "Publicar paquetes" completo, con la aprobación. GitHub solo
+  deja correrlo cuando ya está en `main`, y necesita la clave. Sus
+  programas son los mismos que prueba la CI.
 
 ---
 

@@ -27,12 +27,15 @@ Uso:
       Prepara lo que se firma. CARPETA/nuevos/ tiene una carpeta por
       plantilla, con su plantilla.json; se revisa que los paquetes sean los
       mismos y se agregan publicado.json (el de antes más lo nuevo), el
-      índice publicado, si ya hay uno, y resumen.md para quien aprueba.
-  plan.py bajar PLANTILLA CARPETA --publicado X
-      Baja sus paquetes ya publicados y revisa que sean los mismos.
+      índice publicado, si ya hay uno, desde.txt (la suma de ese índice) y
+      resumen.md para quien aprueba.
+  plan.py bajar PLANTILLA CARPETA --publicado X --desde DIRECCIÓN
+      Baja de la Release sus paquetes ya publicados y revisa que sean los
+      mismos.
 
---publicado: dirección (la de la Release) o archivo. Si no existe, todavía
-no se publicó nada.
+--publicado: el publicado.json que dejó "publicar.py estado", con el índice
+al lado. Si no está, todavía no se publicó nada. No se lee de la dirección
+pública, porque va unos minutos atrasada.
 """
 import argparse
 import hashlib
@@ -42,39 +45,36 @@ import re
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRCPKGS = os.path.join(RAIZ, "srcpkgs")
 
 
-def abrir(direccion):
-    """El contenido, o None si no existe (404). Otra falla no se confunde
-    con "no hay nada publicado": se reintenta y después se corta."""
-    if not re.match(r"https?://", direccion):
-        if not os.path.exists(direccion):
-            return None
-        with open(direccion, "rb") as f:
-            return f.read()
+def leer(ruta):
+    """El contenido, o None si no está."""
+    if not ruta or not os.path.exists(ruta):
+        return None
+    with open(ruta, "rb") as f:
+        return f.read()
+
+
+def leer_publicado(ruta):
+    if "://" in ruta:
+        sys.exit("--publicado es el archivo que deja \"publicar.py estado\", no una dirección")
+    datos = leer(ruta)
+    return json.loads(datos) if datos else {}
+
+
+def bajar(direccion):
     for intento in range(1, 6):
         try:
             with urllib.request.urlopen(direccion, timeout=300) as r:
                 return r.read()
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return None
-            motivo = f"HTTP {e.code}"
         except OSError as e:
-            motivo = str(e)
-        print(f"No se pudo bajar {direccion}: {motivo} (intento {intento} de 5)", file=sys.stderr)
+            print(f"No se pudo bajar {direccion}: {e} (intento {intento} de 5)", file=sys.stderr)
         time.sleep(intento * 3)
-    sys.exit(f"Sin respuesta de {direccion}")
-
-
-def leer_publicado(direccion):
-    datos = abrir(direccion) if direccion else None
-    return json.loads(datos) if datos else {}
+    sys.exit(f"No se pudo bajar {direccion}")
 
 
 def plantillas():
@@ -162,10 +162,10 @@ def paquetes_en(carpeta):
 
 def juntar(carpeta, publicado):
     todo = leer_publicado(publicado)
-    indice = abrir(publicado.rsplit("/", 1)[0] + "/x86_64-repodata") if publicado else None
+    indice = leer(os.path.join(os.path.dirname(publicado), "x86_64-repodata")) if publicado else None
     if bool(todo) != bool(indice):
         # Con un índice armado solo con lo nuevo, lo demás desaparecería.
-        sys.exit(f"En {publicado} falta el índice o la lista de lo publicado: corre \"publicar.py revisar\"")
+        sys.exit(f"Al lado de {publicado} falta el índice, o al revés: corre \"publicar.py revisar\"")
     filas = []
     nuevos = os.path.join(carpeta, "nuevos")
     for n in sorted(os.listdir(nuevos)):
@@ -188,6 +188,9 @@ def juntar(carpeta, publicado):
     if indice:
         with open(os.path.join(carpeta, "x86_64-repodata"), "wb") as f:
             f.write(indice)
+    # publicar.py no cambia el índice si el que está puesto ya no es este.
+    with open(os.path.join(carpeta, "desde.txt"), "w", encoding="utf-8") as f:
+        f.write((hashlib.sha256(indice).hexdigest() if indice else "ninguno") + "\n")
     with open(os.path.join(carpeta, "resumen.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(["| Plantilla | Publicada hoy | Nueva | Paquetes |", "|---|---|---|---|", *filas, ""]))
     print("\n".join(filas))
@@ -198,6 +201,7 @@ def main():
     p.add_argument("orden", choices=["matriz", "nuevas", "anotar", "juntar", "bajar"])
     p.add_argument("resto", nargs="*")
     p.add_argument("--publicado", default="")
+    p.add_argument("--desde", default="")
     p.add_argument("--todo", action="store_true")
     a = p.parse_args()
 
@@ -239,14 +243,13 @@ def main():
         paquete, carpeta = a.resto
         d = leer_publicado(a.publicado).get(paquete)
         if not d:
-            sys.exit(f"{paquete} no está publicado en {a.publicado}")
-        base = a.publicado.rsplit("/", 1)[0]
+            sys.exit(f"{paquete} no está en {a.publicado}")
         for r, suma in d["archivos"].items():
             destino = os.path.join(carpeta, r)
             os.makedirs(os.path.dirname(destino), exist_ok=True)
-            datos = abrir(f"{base}/{os.path.basename(r)}")
-            if datos is None or hashlib.sha256(datos).hexdigest() != suma:
-                sys.exit(f"{os.path.basename(r)}: falta en {base} o no es el que se publicó")
+            datos = bajar(f"{a.desde}/{os.path.basename(r)}")
+            if hashlib.sha256(datos).hexdigest() != suma:
+                sys.exit(f"{os.path.basename(r)}: el de {a.desde} no es el que se publicó")
             with open(destino, "wb") as f:
                 f.write(datos)
             print(f"bajado: {r}")

@@ -49,7 +49,7 @@ permissions:
 env:
   BINPKGS: salida/void-packages/hostdir/binpkgs
   # Lo que ya está publicado: esas versiones no se vuelven a compilar.
-  PUBLICADO: https://github.com/${{ github.repository }}/releases/download/repo/publicado.json
+  REPO_URL: https://github.com/${{ github.repository }}/releases/download/repo
 
 jobs:
   plan:
@@ -76,8 +76,11 @@ jobs:
       - name: Plantillas nuevas, publicadas o cambiadas sin subir su versión
         id: plan
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           PULSO_VOID_PACKAGES_REV: ${{ steps.rev.outputs.rev }}
-        run: python3 repo/plan.py matriz --publicado "$PUBLICADO" ${{ github.event_name == 'schedule' && '--todo' || '' }} >> "$GITHUB_OUTPUT"
+        run: |
+          python3 repo/publicar.py estado repo salida/publicado
+          python3 repo/plan.py matriz --publicado salida/publicado/publicado.json ${{ github.event_name == 'schedule' && '--todo' || '' }} >> "$GITHUB_OUTPUT"
 
   paquetes:
     name: Compilar ${{ matrix.paquete }}
@@ -94,8 +97,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Bajar la versión publicada
         if: ${{ matrix.publicado }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 repo/plan.py bajar ${{ matrix.paquete }} "$BINPKGS" --publicado "$PUBLICADO"
+          python3 repo/publicar.py estado repo salida/publicado
+          python3 repo/plan.py bajar ${{ matrix.paquete }} "$BINPKGS" --publicado salida/publicado/publicado.json --desde "$REPO_URL"
           # Las pruebas los instalan desde estas carpetas, cada una con su índice.
           ci/en-void.sh sh -c "find $BINPKGS -name '*.xbps' -exec dirname {} + | sort -u | while read -r d; do xbps-rindex -a \$d/*.xbps; done"
       - name: Buscar lo compilado en otra corrida
@@ -166,7 +172,7 @@ jobs:
     # Un PR desde una copia del repositorio no tiene permiso para escribir.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60 # cada cambio puede tardar minutos en verse
     permissions:
       contents: write # la Release repo-pruebas
     # De a una: todas las corridas usan la misma Release.
@@ -199,13 +205,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Instalar todo desde el repositorio de Pulso
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          if [ ! -s repo/pulso.pub.pem ] || [ "$(curl -sSL -o /dev/null -w '%{http_code}' "$PUBLICADO")" = 404 ]; then
-            echo "Todavía no se publicó nada."
-            exit 0
-          fi
-          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash python3 openssl curl void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
-            bash pruebas/fase1/instalar-publicado.sh '"${PUBLICADO%/*}"' repo/pulso.pub.pem'
+          python3 repo/publicar.py estado repo salida/publicado
+          [ -s salida/publicado/publicado.json ] || exit 0
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash python3 openssl void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
+            bash pruebas/fase1/instalar-publicado.sh '"$REPO_URL"' repo/pulso.pub.pem salida/publicado'
 
   xbps:
     name: xbps y pruebas sueltas (F0-4, F0-7, F0-8, F0-12, F0-13)

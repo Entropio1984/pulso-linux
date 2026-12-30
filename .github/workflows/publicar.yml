@@ -71,10 +71,12 @@ jobs:
       - name: Elegir lo que falta publicar
         id: nuevas
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           PAQUETES: ${{ inputs.paquetes }}
         run: |
+          python3 repo/publicar.py estado "$RELEASE" salida/publicado
           read -r -a pedidos <<< "$PAQUETES"
-          nuevas=$(python3 repo/plan.py nuevas "${pedidos[@]}" --publicado "$REPO_URL/publicado.json")
+          nuevas=$(python3 repo/plan.py nuevas "${pedidos[@]}" --publicado salida/publicado/publicado.json)
           echo "nuevas=${nuevas//$'\n'/ }" >> "$GITHUB_OUTPUT"
           [ -n "$nuevas" ] || echo "No hay nada nuevo para publicar." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Bajar los paquetes que probó la CI en este commit
@@ -91,7 +93,7 @@ jobs:
             gh run download "$corrida" -n "paquetes-$p" -D "salida/por-firmar/nuevos/$p" ||
               no "la corrida $corrida ya no guarda los paquetes de $p (duran 30 días). Corre la CI otra vez y vuelve a empezar"
           done
-          python3 repo/plan.py juntar salida/por-firmar --publicado "$REPO_URL/publicado.json"
+          python3 repo/plan.py juntar salida/por-firmar --publicado salida/publicado/publicado.json
           {
             echo "### Si lo apruebas, a los equipos les llega esto"
             echo
@@ -132,7 +134,7 @@ jobs:
     name: Subir a la Release
     needs: firmar
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write
     env:
@@ -153,20 +155,23 @@ jobs:
     name: Instalar lo publicado en un Void limpio
     needs: subir
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: Instalar todo desde la dirección real
         run: |
-          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash python3 openssl curl void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
-            bash pruebas/fase1/instalar-publicado.sh '"$REPO_URL"' repo/pulso.pub.pem'
+          python3 repo/publicar.py estado "$RELEASE" salida/publicado
+          ci/en-void.sh sh -c 'sh ci/preparar-void.sh bash python3 openssl void-repo-nonfree void-repo-multilib void-repo-multilib-nonfree &&
+            bash pruebas/fase1/instalar-publicado.sh '"$REPO_URL"' repo/pulso.pub.pem salida/publicado'
 
   volver:
     name: Volver al índice anterior, porque no se pudo instalar
     needs: comprobar
     if: ${{ always() && needs.comprobar.result == 'failure' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: write
     env:
@@ -179,7 +184,7 @@ jobs:
     name: Volver al índice anterior (espera la aprobación)
     if: ${{ inputs.accion == 'volver' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     environment: publicar
     permissions:
       contents: write

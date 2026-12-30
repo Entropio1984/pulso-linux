@@ -18,19 +18,29 @@ Entre 4 y 5 no hay ninguna subida, y si 5 falla se deshace 4. Si el
 proceso muere justo ahí, lo arregla "revisar", que el flujo corre siempre
 al final (y también la siguiente publicación, al empezar).
 
+La dirección pública va atrasada: GitHub guarda cada respuesta unos
+minutos, también los 404, y no todos los pedidos llegan al mismo servidor.
+Para los equipos no es un problema (ven el índice anterior, y sus paquetes
+siguen ahí), pero aquí obliga a dos cosas: lo publicado se lee siempre por
+la API ("estado"), y después de cada cambio se espera hasta que se vea.
+
 Uso (con GITHUB_TOKEN y GITHUB_REPOSITORY, como en GitHub Actions):
+  publicar.py estado RELEASE CARPETA   baja lo publicado: el índice y
+                                 publicado.json (ninguno, si no hay nada)
   publicar.py publicar RELEASE CARPETA
   publicar.py volver RELEASE     deshace la última publicación
   publicar.py revisar RELEASE    si falta el índice, pone el anterior
   publicar.py vaciar RELEASE     solo para las de prueba (repo-pruebas*)
 
-CARPETA: los .xbps nuevos con sus .sig2, x86_64-repodata y publicado.json.
+CARPETA de "publicar": los .xbps nuevos con sus .sig2, x86_64-repodata,
+publicado.json y desde.txt, que dice de qué índice publicado salió el nuevo.
 """
 import hashlib
 import json
 import os
 import re
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -38,6 +48,7 @@ import urllib.request
 
 INDICE = "x86_64-repodata"
 MANIFIESTO = "publicado.json"
+BASE = "desde.txt"
 VERSIONES = 3  # las que se guardan de cada paquete
 PAQUETE = re.compile(r"^(?P<nombre>.+)-(?P<version>[^-]+_[0-9]+)\.(?P<arq>x86_64|noarch)\.xbps$")
 NOTAS = """Repositorio de paquetes de Pulso Linux, para xbps. Los equipos con Pulso lo usan solos: \
@@ -72,6 +83,8 @@ class Release:
         servidor = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
         self.publica = f"{servidor}/{self.repo}/releases/download/{etiqueta}"
         self.espera = float(os.environ.get("PULSO_ESPERA", "3"))
+        # Cuánto se espera a que la dirección pública muestre un cambio.
+        self.paciencia = float(os.environ.get("PULSO_PACIENCIA", "900"))
         self.datos = None
 
     # --- pedidos ---------------------------------------------------------
@@ -130,7 +143,7 @@ class Release:
             "prerelease": prueba, "make_latest": "false"})
         print(f"Release nueva: {self.etiqueta}")
 
-    def archivos(self):
+    def archivos(self, limpiar=True):
         """Nombre: datos. Borra lo que quedó de una subida cortada (GitHub lo
         deja vacío, en estado "starter", y con el nombre ocupado)."""
         todos, pagina = {}, 1
@@ -139,7 +152,7 @@ class Release:
             for a in parte:
                 if a["state"] == "uploaded":
                     todos[a["name"]] = a
-                else:
+                elif limpiar:
                     self.borrar(a)
             if len(parte) < 100:
                 return todos
@@ -191,35 +204,86 @@ class Release:
                 time.sleep(self.espera * intento)
         raise Error(f"No se pudo renombrar {archivo['name']} a {nombre}")
 
-    def visible(self, nombre):
-        """La sha256 de lo que baja un equipo, o None si le contestan 404."""
+    def bajar(self, archivo):
+        """El contenido, por la API."""
+        for intento in range(1, 6):
+            pedido = urllib.request.Request(f"{self.api}/releases/assets/{archivo['id']}", headers={
+                "Accept": "application/octet-stream", "User-Agent": "publicar.py"})
+            # Solo para la API: el servidor de los archivos, a donde manda
+            # después, rechaza un pedido que la traiga.
+            pedido.add_unredirected_header("Authorization", f"Bearer {self.token}")
+            try:
+                with urllib.request.urlopen(pedido, timeout=300) as r:
+                    datos = r.read()
+                if self.suma(archivo) in (None, hashlib.sha256(datos).hexdigest()):
+                    return datos
+                motivo = "llegó cambiado"
+            except OSError as e:
+                motivo = str(e)
+            print(f"{archivo['name']}: {motivo} (intento {intento} de 5)", file=sys.stderr)
+            time.sleep(self.espera * intento)
+        raise Error(f"No se pudo bajar {archivo['name']}: {motivo}")
+
+    @staticmethod
+    def suma(archivo):
+        """Su sha256 según GitHub, o None si no la da."""
+        return (archivo.get("digest") or "").removeprefix("sha256:") or None
+
+    # --- lo que ve un equipo -------------------------------------------------
+
+    def se_ve(self, nombre, suma):
+        """Si la dirección pública ya muestra ese contenido."""
         pedido = urllib.request.Request(f"{self.publica}/{nombre}", headers={"User-Agent": "publicar.py"})
         try:
             with urllib.request.urlopen(pedido, timeout=60) as r:
-                return hashlib.sha256(r.read()).hexdigest()
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
+                return hashlib.sha256(r.read()).hexdigest() == suma
+        except OSError:
+            return False
+
+    def se_baja(self, nombre, largo):
+        """Lo mismo para un paquete, sin bajarlo entero: pide un byte y mira
+        de cuántos es."""
+        pedido = urllib.request.Request(f"{self.publica}/{nombre}", headers={
+            "User-Agent": "publicar.py", "Range": "bytes=0-0"})
+        try:
+            with urllib.request.urlopen(pedido, timeout=60) as r:
+                return r.headers.get("Content-Range", "").endswith(f"/{largo}")
+        except OSError:
+            return False
+
+    def esperar(self, listo):
+        """Los segundos que tardó en cumplirse, o None si se acabó la
+        paciencia."""
+        inicio = time.monotonic()
+        while not listo():
+            if time.monotonic() - inicio > self.paciencia:
                 return None
-            raise Error(f"{nombre}: HTTP {e.code}") from None
-        except OSError as e:
-            raise Error(f"{nombre}: {e}") from None
+            time.sleep(self.espera)
+        return time.monotonic() - inicio
+
+    def esperar_indice(self, suma):
+        segundos = self.esperar(lambda: self.se_ve(INDICE, suma))
+        if segundos is not None:
+            print(f"La dirección pública ya muestra el índice (tardó {segundos:.0f} s)")
+        return segundos is not None
 
     # --- cambiar un archivo sin dejar el hueco -----------------------------
 
-    def cambiar(self, ruta, nombre):
-        """Pone "ruta" con ese nombre. Devuelve False si ya era el mismo."""
+    def cambiar(self, ruta, nombre, queda=".anterior"):
+        """Pone "ruta" con ese nombre; el que estaba queda con esa
+        terminación. Devuelve False si ya era el mismo."""
         suma, todos = sha256(ruta), self.archivos()
         viejo = todos.get(nombre)
         if viejo and self.es_igual(viejo, suma, ruta):
             return False
         for sobra in (nombre + ".nuevo", nombre + ".retirado"):
             if sobra in todos:
-                self.borrar(todos[sobra])
+                self.borrar(todos.pop(sobra))
         nuevo = self.subir(ruta, nombre + ".nuevo")
         if viejo:
-            if nombre + ".anterior" in todos:
-                self.borrar(todos[nombre + ".anterior"])
-            self.renombrar(viejo, nombre + ".anterior")
+            if nombre + queda in todos:
+                self.borrar(todos[nombre + queda])
+            self.renombrar(viejo, nombre + queda)
         try:
             self.renombrar(nuevo, nombre)
         except Error:
@@ -241,7 +305,7 @@ class Release:
 
 def publicar(r, carpeta):
     nuevos = sorted(n for n in os.listdir(carpeta) if n.endswith((".xbps", ".sig2")))
-    for n in (INDICE, MANIFIESTO):
+    for n in (INDICE, MANIFIESTO, BASE):
         if not os.path.isfile(os.path.join(carpeta, n)):
             raise Error(f"Falta {n} en {carpeta}")
     for n in nuevos:
@@ -262,25 +326,30 @@ def publicar(r, carpeta):
                  and not r.es_igual(todos[n], sha256(os.path.join(carpeta, n)), os.path.join(carpeta, n))]
     if distintos:
         raise Error("Ya están publicados con otro contenido (sube \"revision\"): " + " ".join(distintos))
+    # El índice nuevo es el publicado más lo nuevo. Si salió de otro (se
+    # publicó algo mientras esperaba la aprobación, o se leyó mal), ponerlo
+    # les quitaría paquetes a los equipos.
+    suma = sha256(os.path.join(carpeta, INDICE))
+    with open(os.path.join(carpeta, BASE), encoding="utf-8") as f:
+        base = f.read().strip()
+    hoy = todos.get(INDICE)
+    hoy = (r.suma(hoy) or hashlib.sha256(r.bajar(hoy)).hexdigest()) if hoy else "ninguno"
+    if hoy not in (base, suma):
+        raise Error("El índice publicado no es el que se usó para armar este: hay que empezar de nuevo")
 
     for n in nuevos:
         if n not in todos:
             r.subir(os.path.join(carpeta, n), n)
             print(f"subido: {n}")
+    # En cuanto un equipo ve el índice nuevo, pide los paquetes.
+    for n in nuevos:
+        if r.esperar(lambda n=n: r.se_baja(n, os.path.getsize(os.path.join(carpeta, n)))) is None:
+            raise Error(f"{n} está subido, pero no se puede bajar: el índice no se tocó")
     for n in (INDICE, MANIFIESTO):
         print(f"{n}: {'cambiado' if r.cambiar(os.path.join(carpeta, n), n) else 'era el mismo'}")
 
-    # Lo que ve un equipo, no lo que dice la API.
-    suma = sha256(os.path.join(carpeta, INDICE))
-    for intento in range(1, 11):
-        try:
-            if r.visible(INDICE) == suma:
-                break
-        except Error as e:
-            print(e, file=sys.stderr)
-        time.sleep(r.espera)
-    else:
-        volver(r)
+    if not r.esperar_indice(suma):
+        volver(r, esperar=False)
         raise Error("La dirección pública no muestra el índice nuevo: se volvió al anterior")
     limpiar(r, carpeta)
     print(f"Publicado en {r.publica}")
@@ -310,21 +379,46 @@ def revisar(r):
     return any([r.reponer(n) for n in (INDICE, MANIFIESTO)])
 
 
-def volver(r):
-    """El índice y el manifiesto anteriores vuelven a su lugar; los nuevos
-    quedan como .retirado hasta la próxima publicación."""
+def estado(r, carpeta):
+    """Lo publicado, para armar lo siguiente. Solo lee."""
+    os.makedirs(carpeta, exist_ok=True)
+    todos = r.archivos(limpiar=False) if r.buscar() else {}
+    hay = [n for n in (INDICE, MANIFIESTO) if n in todos]
+    if len(hay) == 1:
+        raise Error(f"En {r.etiqueta} está {hay[0]} pero falta el otro: corre \"publicar.py revisar {r.etiqueta}\"")
+    for n in (INDICE, MANIFIESTO):
+        ruta = os.path.join(carpeta, n)
+        if n in hay:
+            with open(ruta, "wb") as f:
+                f.write(r.bajar(todos[n]))
+        elif os.path.exists(ruta):
+            os.remove(ruta)
+    print(f"{r.etiqueta}: {'lo publicado quedó en ' + carpeta if hay else 'todavía no se publicó nada'}")
+
+
+def volver(r, esperar=True):
+    """Pone otra vez el índice y el manifiesto anteriores; los que estaban
+    quedan como .retirado hasta la próxima publicación.
+
+    Se suben de nuevo, para que tengan la fecha de hoy. xbps le dice al
+    servidor de cuándo es el índice que ya tiene, y si el que hay es más
+    viejo no lo baja: los equipos que alcanzaron a ver la publicación que se
+    retira se quedarían con ella. Con xbps 0.60.7 y GitHub no pasa, solo
+    porque xbps no repite la fecha después de una redirección; en un espejo
+    sin redirección sí pasa."""
     todos = r.archivos()
     if INDICE + ".anterior" not in todos:
         raise Error("No hay una publicación anterior a la que volver")
-    for n in (INDICE, MANIFIESTO):
-        if n + ".anterior" not in todos:
-            continue
-        if n + ".retirado" in todos:
-            r.borrar(todos[n + ".retirado"])
-        if n in todos:
-            r.renombrar(todos[n], n + ".retirado")
-        r.renombrar(todos[n + ".anterior"], n)
-        print(f"{n}: volvió el anterior")
+    with tempfile.TemporaryDirectory() as d:
+        for n in (INDICE, MANIFIESTO):
+            if n + ".anterior" not in todos:
+                continue
+            ruta = os.path.join(d, n)
+            with open(ruta, "wb") as f:
+                f.write(r.bajar(todos[n + ".anterior"]))
+            print(f"{n}: {'volvió el anterior' if r.cambiar(ruta, n, queda='.retirado') else 'ya era el anterior'}")
+        if esperar and not r.esperar_indice(sha256(os.path.join(d, INDICE))):
+            raise Error("El índice anterior está puesto, pero la dirección pública todavía no lo muestra")
 
 
 def vaciar(r):
@@ -337,13 +431,17 @@ def vaciar(r):
 
 
 def main():
-    ordenes = {"publicar": 4, "volver": 3, "revisar": 3, "vaciar": 3}
+    ordenes = {"estado": 4, "publicar": 4, "volver": 3, "revisar": 3, "vaciar": 3}
     if len(sys.argv) < 2 or ordenes.get(sys.argv[1]) != len(sys.argv):
         sys.exit(__doc__)
+    # Cada línea sale en el momento: el registro de GitHub les pone la hora.
+    sys.stdout.reconfigure(line_buffering=True)
     orden, r = sys.argv[1], Release(sys.argv[2])
     try:
         if orden == "publicar":
             publicar(r, sys.argv[3])
+        elif orden == "estado":
+            estado(r, sys.argv[3])
         elif not r.buscar():
             if orden == "volver":
                 raise Error(f"No existe la Release {r.etiqueta}")
