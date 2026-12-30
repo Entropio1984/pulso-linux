@@ -22,7 +22,10 @@ raiz_preparar() { # DESTINO CARPETA
 	CONF=$(mktemp -d)
 	find "$2" -name 'pulso-*.xbps' -exec cp -n {} "$repo/" \;
 	xbps-rindex -a "$repo"/*.xbps > /dev/null
-	cp /etc/xbps.d/*.conf "$RAIZ/srcpkgs/pulso-base/files/xbps.d/10-pulso-trim.conf" "$CONF/"
+	# Solo los repositorios: la imagen de Void trae además un recorte suyo,
+	# que saca de Python el archivo que impide a pip pisar los paquetes.
+	cp /etc/xbps.d/*-repository-*.conf \
+		"$RAIZ/srcpkgs/pulso-base/files/xbps.d/10-pulso-trim.conf" "$CONF/"
 	echo "repository=$repo" > "$CONF/0-corrida.conf"
 }
 

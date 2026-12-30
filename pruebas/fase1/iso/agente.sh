@@ -16,7 +16,7 @@ RAIZ_ISO=/run/rootfsbase
 
 case $IDIOMA in
 	es) locale=es_CO.UTF-8 teclado=latam zona=America/Bogota descargas=Descargas ;;
-	en) locale=en_US.UTF-8 teclado=us zona=UTC descargas=Downloads ;;
+	en) locale=en_US.UTF-8 teclado=us zona=America/New_York descargas=Downloads ;;
 	pt) locale=pt_BR.UTF-8 teclado=br zona=America/Sao_Paulo descargas=Downloads ;;
 esac
 

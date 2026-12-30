@@ -119,20 +119,22 @@ def renglones(captura, iconos=False):
     A tesseract le llegan solo los trazos finos más claros que su fondo. Si
     no, lo escrito en un botón de color se pierde. Los nombres de los ICONOS
     van sobre el fondo del escritorio, que está lleno de trazos: ahí le llega
-    solo lo blanco."""
+    solo lo blanco. Son dos o tres palabras sueltas, y a veces se salta una:
+    las lee de varias maneras, y sale todo lo que encontró."""
+    gris = _abrir(captura)
+    fondo = gris.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))
+    maneras = [(ImageOps.invert(ImageOps.autocontrast(ImageChops.subtract(gris, fondo))), "11")]
     if iconos:
         rojo, verde, azul = captura.convert("RGB").split()
-        trazos = ImageChops.darker(rojo, ImageChops.darker(verde, azul)).point(lambda v: 0 if v > 110 else 255)
-    else:
-        gris = _abrir(captura)
-        fondo = gris.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))
-        trazos = ImageOps.invert(ImageOps.autocontrast(ImageChops.subtract(gris, fondo)))
+        blanco = ImageChops.invert(ImageChops.darker(rojo, ImageChops.darker(verde, azul)))
+        maneras += [(blanco.point(lambda v: 0 if v < 145 else 255), "11"), (blanco, "11"), (blanco, "6")]
     grupos = {}
-    for fila in _tesseract(trazos, "--psm", "11", "tsv").splitlines()[1:]:
-        c = fila.split("\t")
-        if len(c) == 12 and sencillo(c[11]):
-            x, y, ancho, alto = (int(v) / AMPLIAR for v in c[6:10])
-            grupos.setdefault(tuple(c[1:5]), []).append((sencillo(c[11]), x, y, x + ancho, y + alto))
+    for i, (imagen, modo) in enumerate(maneras):
+        for fila in _tesseract(imagen, "--psm", modo, "tsv").splitlines()[1:]:
+            c = fila.split("\t")
+            if len(c) == 12 and sencillo(c[11]):
+                x, y, ancho, alto = (int(v) / AMPLIAR for v in c[6:10])
+                grupos.setdefault((i, *c[1:5]), []).append((sencillo(c[11]), x, y, x + ancho, y + alto))
     return list(grupos.values())
 
 
@@ -330,7 +332,7 @@ class Persona:
 
     def __init__(self, qmp, foto, lento=1):
         self.qmp, self.foto, self.lento = qmp, foto, lento
-        self.escrito, self.vista = [], None
+        self.escrito, self.vista, self.veces = [], None, 0
 
     def leer(self, iconos=False):
         """Mira la pantalla, o solo los ICONOS del escritorio, que están a la
@@ -366,16 +368,17 @@ class Persona:
         """Hace clic donde dice FRASE (lo que esté más abajo: ahí van los
         botones) y espera a leer HASTA. Si la pantalla sigue igual, el clic se
         perdió, por ejemplo porque el botón todavía no estaba listo, y prueba
-        otra vez."""
-        limite = time.time() + segundos * self.lento
+        otra vez. Con los ICONOS prueba siempre otra vez: recién abierto, el
+        escritorio cambia solo mientras termina de dibujarse."""
+        self.veces, limite = 0, time.time() + segundos * self.lento
         while self.esperar([frase], (limite - time.time()) / self.lento, iconos):
-            antes = self.vista
+            antes, self.veces = self.vista, self.veces + 1
             self.clic(*donde(self.escrito, frase)[-1], veces)
-            if self.esperar([hasta], min(4, segundos)):
+            if self.esperar([hasta], min(12 if iconos else 4, segundos)):
                 return True
             # Se compara lo que se ve y no lo que se lee: tesseract cambia de
             # opinión sobre los íconos y el reloj.
-            if (abs(self.vista - antes) > 20).mean() > 0.05:
+            if not iconos and (abs(self.vista - antes) > 20).mean() > 0.05:
                 return bool(self.esperar([hasta], (limite - time.time()) / self.lento))
             if time.time() > limite:
                 break

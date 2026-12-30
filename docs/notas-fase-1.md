@@ -534,6 +534,11 @@ los mira antes, y dice qué hacer:
   pantalla.
 - **Cerrar la tapa no suspende** el equipo mientras se instala: al volver,
   la memoria USB podría no estar.
+- **La pantalla de particiones ya no se cierra sola.** Al marcar "Cifrar
+  sistema" o cambiar de opción, Calamares rehace las particiones en un
+  hilo aparte mientras la ventana las dibuja: en el laboratorio se cayó
+  una vez cada 400 clics. El parche hace las dos cosas en el mismo hilo,
+  una después de la otra. Después aguantó 1400 cambios sin caerse.
 
 ### LUKS2 con poca memoria ✏️ 📖
 

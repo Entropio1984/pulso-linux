@@ -60,6 +60,40 @@ msgctxt "Config|@action"
 msgid "Set timezone to %1."
 msgstr "O fuso horário será %1."
 
+# Los de Calamares cambian de una versión a otra, y la prueba de instalación
+# los lee.
+msgctxt "ChoicePage|"
+msgid "<strong>Erase disk</strong><br/>This will <font color=\"red\">delete</font> all data currently present on the selected storage device."
+msgstr "<strong>Apagar o disco</strong><br/>Isto <font color=\"red\">apaga para sempre</font> todos os dados do dispositivo de armazenamento."
+
+msgctxt "EncryptWidget|"
+msgid "En&crypt system"
+msgstr "&Criptografar o sistema"
+
+msgctxt "EncryptWidget|"
+msgid "Passphrase"
+msgstr "Senha de criptografia"
+
+msgctxt "EncryptWidget|"
+msgid "Confirm passphrase"
+msgstr "Repita a senha"
+
+msgctxt "Page_UserSetup|"
+msgid "What is your name?"
+msgstr "Qual é o seu nome?"
+
+msgctxt "Config|"
+msgid "This is an overview of what will happen once you start the install procedure."
+msgstr "Este é um resumo do que será feito quando a instalação começar."
+
+msgctxt "Calamares::ViewManager|@button"
+msgid "&Install Now"
+msgstr "&Instalar agora"
+
+msgctxt "Calamares::ViewManager|@button"
+msgid "&Done"
+msgstr "&Concluído"
+
 msgctxt "show|"
 msgid "Performance for everyone"
 msgstr "Desempenho para todos"

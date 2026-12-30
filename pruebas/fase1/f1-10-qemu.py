@@ -54,8 +54,9 @@ TEXTOS = {
            "entrar": "Iniciar sesión",
            "avanzadas": "Opciones avanzadas para Pulso", "seguro": "modo gráfico seguro"},
     "en": {"icono": "Install", "bienvenida": "Welcome to the Pulso Linux installer", "siguiente": "Next",
-           "ubicacion": "Region", "teclado": "Keyboard model", "particiones": "Select storage device",
-           "borrar": "Erase disk", "cifrar": "Encrypt system", "frase": "Passphrase",
+           "ubicacion": "The system language will be set to", "teclado": "Keyboard model",
+           "particiones": "Select storage device", "borrar": "Erase disk",
+           "cifrar": "Encrypt system", "frase": "Passphrase",
            "usuarios": "What is your name", "resumen": "This is an overview", "instalar": "Install",
            "ahora": "Install Now", "copiando": "Performance for everyone",
            "listo": "is now installed on this computer", "fallo": "Installation Failed", "hecho": "Done",
@@ -63,8 +64,8 @@ TEXTOS = {
            "avanzadas": "Advanced options for Pulso", "seguro": "normal graphics mode"},
     "pt": {"icono": "Instalar", "bienvenida": "Bem vindo ao instalador", "siguiente": "Próximo",
            "ubicacion": "Região", "teclado": "Modelo de teclado",
-           "particiones": "Selecione o dispositivo de armazenamento", "borrar": "Formatar o disco",
-           "cifrar": "Criptografar sistema", "frase": "Frase chave", "usuarios": "Qual é o seu nome",
+           "particiones": "Selecione o dispositivo de armazenamento", "borrar": "Apagar o disco",
+           "cifrar": "Criptografar o sistema", "frase": "Senha de criptografia", "usuarios": "Qual é o seu nome",
            "resumen": "Este é um resumo", "instalar": "Instalar", "ahora": "Instalar Agora",
            "copiando": "Desempenho para todos", "listo": "já está instalado neste computador",
            "fallo": "A instalação falhou", "hecho": "Concluído", "entrar": "Iniciar sessão",
@@ -186,6 +187,8 @@ def main():
             foto(nombre)
             if not bien:
                 resultado.anotar("DATO", f"en la pantalla dice: {p.leer()}")
+                if nombre == "bienvenida":
+                    resultado.anotar("DATO", f"los íconos dicen: {p.leer(iconos=True)}; veces que se tocó: {p.veces}")
                 comprobar(False, f"el instalador pasa por la pantalla \"{nombre}\"")
         if en_pausa:
             resultado.comprobar(True, "no cambia la partición de un Windows en pausa, y dice cómo apagarlo")
@@ -295,12 +298,15 @@ def main():
             return " ".join(r.strip() for r in f if r.strip() and not r.startswith("#"))
 
     def windows():
-        """El Windows de mentira sigue arrancando, ahora desde el menú."""
+        """El Windows de mentira sigue arrancando, ahora desde el menú. En UEFI
+        lo que escribe sale por el puerto serie y no se ve: la pantalla queda
+        en el modo gráfico del menú, donde un Windows de verdad dibuja."""
         with maquina.Equipo(opciones_qemu(caso, tmp, disco), tmp, resultado, kvm, "3-") as equipo:
             if equipo.menu(3):
                 limite, texto = time.time() + 30 * equipo.lento, "not a bootable disk"
-                while not (esta := texto in maquina.leer(equipo.captura("windows"))) and time.time() < limite:
-                    time.sleep(1)
+                while not (esta := bool(equipo.serie.esperar(texto, 1))
+                           or texto in maquina.leer(equipo.captura("windows"))) and time.time() < limite:
+                    pass
                 resultado.comprobar(esta, "desde el menú se abre Windows")
 
     print("KVM:", "sí" if kvm else "no (mucho más lento)", flush=True)

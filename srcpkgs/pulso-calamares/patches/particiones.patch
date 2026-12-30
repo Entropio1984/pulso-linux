@@ -13,6 +13,10 @@ Lo que Pulso necesita de la pantalla de particiones:
 - Al instalar al lado de otro sistema, las particiones empiezan en un múltiplo
   de 1 MiB: sin eso, un disco con sectores de 4 KiB escribe mucho más lento.
 - Sin el consejo de pasar a GPT un disco MBR: borraría todo lo que tiene.
+- Todo lo que cambia las particiones corre en el hilo de la ventana. Antes iba
+  en otro, y a veces la ventana dibujaba una partición recién borrada: el
+  instalador se cerraba solo al marcar "Cifrar sistema" o al cambiar de opción,
+  una de cada 400 veces.
 
 diff --git a/src/modules/partition/PartitionViewStep.cpp b/src/modules/partition/PartitionViewStep.cpp
 index f19d906..e74e5e7 100644
@@ -290,6 +294,21 @@ index acd1519..5e7a914 100644
  
      core->dumpQueue();
  }
+diff --git a/src/modules/partition/core/PartitionCoreModule.cpp b/src/modules/partition/core/PartitionCoreModule.cpp
+index d92c66f..e668bbf 100644
+--- a/src/modules/partition/core/PartitionCoreModule.cpp
++++ b/src/modules/partition/core/PartitionCoreModule.cpp
+@@ -1105,8 +1105,9 @@ PartitionCoreModule::revertDevice( Device* dev, bool individualRevert )
+     devInfo->forgetChanges();
+     CoreBackend* backend = CoreBackendManager::self()->backend();
+     Device* newDev = backend->scanDevice( devInfo->device->deviceNode() );
+-    devInfo->device.reset( newDev );
++    // Pulso: the old device goes away once the views have the partitions of the new one.
+     devInfo->partitionModel->init( newDev, m_osproberLines );
++    devInfo->device.reset( newDev );
+ 
+     m_deviceModel->swapDevice( dev, newDev );
+ 
 diff --git a/src/modules/partition/core/PartitionLayout.cpp b/src/modules/partition/core/PartitionLayout.cpp
 index ff04978..55e1ca9 100644
 --- a/src/modules/partition/core/PartitionLayout.cpp
@@ -411,11 +430,98 @@ index 2ff9c7d..e862222 100644
      /**
       * @brief Apply the current partition layout to the selected drive space.
       * @return  A list of Partition objects.
+diff --git a/src/modules/partition/core/PartitionModel.cpp b/src/modules/partition/core/PartitionModel.cpp
+index a9d49dc..fb23061 100644
+--- a/src/modules/partition/core/PartitionModel.cpp
++++ b/src/modules/partition/core/PartitionModel.cpp
+@@ -58,11 +58,9 @@ PartitionModel::PartitionModel( QObject* parent )
+ void
+ PartitionModel::init( Device* device, const OsproberEntryList& osproberEntries )
+ {
+-    QMutexLocker lock( &m_lock );
+-    beginResetModel();
++    ResetHelper helper( this );
+     m_device = device;
+     m_osproberEntries = osproberEntries;
+-    endResetModel();
+ }
+ 
+ int
 diff --git a/src/modules/partition/gui/ChoicePage.cpp b/src/modules/partition/gui/ChoicePage.cpp
-index 382c1a7..7cd12e9 100644
+index 382c1a7..2ceb551 100644
 --- a/src/modules/partition/gui/ChoicePage.cpp
 +++ b/src/modules/partition/gui/ChoicePage.cpp
-@@ -780,12 +780,19 @@ ChoicePage::doAlongsideApply()
+@@ -410,12 +410,11 @@ ChoicePage::applyDeviceChoice()
+     if ( m_core->isDirty() )
+     {
+         ScanningDialog::run(
+-            QtConcurrent::run(
+                 [ = ]
+                 {
+                     QMutexLocker locker( &m_coreMutex );
+                     m_core->revertAllDevices();
+-                } ),
++                },
+             [ this ] { continueApplyDeviceChoice(); },
+             this );
+     }
+@@ -516,12 +515,11 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+         if ( m_core->isDirty() )
+         {
+             ScanningDialog::run(
+-                QtConcurrent::run(
+                     [ = ]
+                     {
+                         QMutexLocker locker( &m_coreMutex );
+                         m_core->revertDevice( selectedDevice() );
+-                    } ),
++                    },
+                 [ = ]
+                 {
+                     PartitionActions::doAutopartition( m_core, selectedDevice(), options );
+@@ -540,12 +538,11 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+         if ( m_core->isDirty() )
+         {
+             ScanningDialog::run(
+-                QtConcurrent::run(
+                     [ = ]
+                     {
+                         QMutexLocker locker( &m_coreMutex );
+                         m_core->revertDevice( selectedDevice() );
+-                    } ),
++                    },
+                 [] {},
+                 this );
+         }
+@@ -566,12 +563,11 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+         if ( m_core->isDirty() )
+         {
+             ScanningDialog::run(
+-                QtConcurrent::run(
+                     [ = ]
+                     {
+                         QMutexLocker locker( &m_coreMutex );
+                         m_core->revertDevice( selectedDevice() );
+-                    } ),
++                    },
+                 [ this ]
+                 {
+                     // We need to reupdate after reverting because the splitter widget is
+@@ -592,12 +588,11 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+         if ( m_core->isDirty() )
+         {
+             ScanningDialog::run(
+-                QtConcurrent::run(
+                     [ = ]
+                     {
+                         QMutexLocker locker( &m_coreMutex );
+                         m_core->revertDevice( selectedDevice() );
+-                    } ),
++                    },
+                 [] {},
+                 this );
+         }
+@@ -780,12 +775,19 @@ ChoicePage::doAlongsideApply()
          {
              qint64 firstSector = candidate->firstSector();
              qint64 oldLastSector = candidate->lastSector();
@@ -437,7 +543,25 @@ index 382c1a7..7cd12e9 100644
                                   oldLastSector,
                                   m_config->luksFileSystemType(),
                                   m_encryptWidget->passphrase(),
-@@ -1496,6 +1503,73 @@ ChoicePage::getOsproberEntriesForDevice( Device* device ) const
+@@ -825,8 +827,7 @@ ChoicePage::doReplaceSelectedPartition( const QModelIndex& current )
+     QString* homePartitionPath = new QString();
+ 
+     ScanningDialog::run(
+-        QtConcurrent::run(
+-            [ this, current, homePartitionPath ]( bool doReuseHomePartition )
++            [ this, current, homePartitionPath, doReuseHomePartition = m_reuseHomeCheckBox->isChecked() ]() mutable
+             {
+                 QMutexLocker locker( &m_coreMutex );
+ 
+@@ -911,7 +912,6 @@ ChoicePage::doReplaceSelectedPartition( const QModelIndex& current )
+                     }
+                 }
+             },
+-            m_reuseHomeCheckBox->isChecked() ),
+         [ this, homePartitionPath ]
+         {
+             m_reuseHomeCheckBox->setVisible( !homePartitionPath->isEmpty() );
+@@ -1496,6 +1496,73 @@ ChoicePage::getOsproberEntriesForDevice( Device* device ) const
      return eList;
  }
  
@@ -534,3 +658,135 @@ index 6a777e2..1623b44 100644
      /**
       * @brief onLeave runs when control passes from this page to another one.
       */
+diff --git a/src/modules/partition/gui/PartitionPage.cpp b/src/modules/partition/gui/PartitionPage.cpp
+index a5f4365..d190471 100644
+--- a/src/modules/partition/gui/PartitionPage.cpp
++++ b/src/modules/partition/gui/PartitionPage.cpp
+@@ -458,7 +458,6 @@ void
+ PartitionPage::onRevertClicked()
+ {
+     ScanningDialog::run(
+-        QtConcurrent::run(
+             [ this ]
+             {
+                 QMutexLocker locker( &m_revertMutex );
+@@ -467,7 +466,7 @@ PartitionPage::onRevertClicked()
+                 m_core->revertAllDevices();
+                 m_ui->deviceComboBox->setCurrentIndex( ( oldIndex < 0 ) ? 0 : oldIndex );
+                 updateFromCurrentDevice();
+-            } ),
++            },
+         [ this ]
+         {
+             m_lastSelectedBootLoaderIndex = -1;
+diff --git a/src/modules/partition/gui/ScanningDialog.cpp b/src/modules/partition/gui/ScanningDialog.cpp
+index ce8de22..503f48a 100644
+--- a/src/modules/partition/gui/ScanningDialog.cpp
++++ b/src/modules/partition/gui/ScanningDialog.cpp
+@@ -13,9 +13,8 @@
+ #include "widgets/waitingspinnerwidget.h"
+ 
+ #include <QBoxLayout>
+-#include <QFutureWatcher>
+ #include <QLabel>
+-#include <QtConcurrent/QtConcurrent>
++#include <QTimer>
+ 
+ 
+ ScanningDialog::ScanningDialog( const QString& text, const QString& windowTitle, QWidget* parent )
+@@ -37,7 +36,7 @@ ScanningDialog::ScanningDialog( const QString& text, const QString& windowTitle,
+ 
+ 
+ void
+-ScanningDialog::run( const QFuture< void >& future,
++ScanningDialog::run( const std::function< void() >& job,
+                      const QString& text,
+                      const QString& windowTitle,
+                      const std::function< void() >& callback,
+@@ -46,27 +45,35 @@ ScanningDialog::run( const QFuture< void >& future,
+     ScanningDialog* theDialog = new ScanningDialog( text, windowTitle, parent );
+     theDialog->show();
+ 
+-    QFutureWatcher< void >* watcher = new QFutureWatcher< void >();
+-    connect( watcher,
+-             &QFutureWatcher< void >::finished,
++    static bool busy = false;
++    QTimer* timer = new QTimer( theDialog );
++    connect( timer,
++             &QTimer::timeout,
+              theDialog,
+-             [ watcher, theDialog, callback ]
++             [ timer, theDialog, job, callback ]
+              {
+-                 watcher->deleteLater();
++                 if ( busy )
++                 {
++                     return;
++                 }
++                 timer->stop();
++                 busy = true;
++                 job();
++                 busy = false;
+                  theDialog->hide();
+                  theDialog->deleteLater();
+                  callback();
+              } );
+ 
+-    watcher->setFuture( future );
++    timer->start( 50 );
+ }
+ 
+ 
+ void
+-ScanningDialog::run( const QFuture< void >& future, const std::function< void() >& callback, QWidget* parent )
++ScanningDialog::run( const std::function< void() >& job, const std::function< void() >& callback, QWidget* parent )
+ {
+     ScanningDialog::run(
+-        future, tr( "Scanning storage devices…", "@status" ), tr( "Partitioning…", "@status" ), callback, parent );
++        job, tr( "Scanning storage devices…", "@status" ), tr( "Partitioning…", "@status" ), callback, parent );
+ }
+ 
+ void
+diff --git a/src/modules/partition/gui/ScanningDialog.h b/src/modules/partition/gui/ScanningDialog.h
+index 757b94e..f7e799a 100644
+--- a/src/modules/partition/gui/ScanningDialog.h
++++ b/src/modules/partition/gui/ScanningDialog.h
+@@ -11,7 +11,6 @@
+ #define SCANNINGDIALOG_H
+ 
+ #include <QDialog>
+-#include <QFuture>
+ 
+ #include <functional>
+ 
+@@ -21,20 +20,28 @@ class ScanningDialog : public QDialog
+ public:
+     explicit ScanningDialog( const QString& text, const QString& windowTitle, QWidget* parent = nullptr );
+ 
++    /** @brief Does @p job with the dialog on screen, and then @p callback.
++     *
++     * Pulso: the job runs in the thread of the window, and one at a time. It
++     * frees the partitions that the window is painting, so in another thread
++     * the installer crashed once in a while. The window keeps responding,
++     * because KPMcore runs its commands with an event loop.
++     */
+     static void run(
+-        const QFuture< void >& future,
++        const std::function< void() >& job,
+         const QString& text,
+         const QString& windowTitle,
+         const std::function< void() >& callback = [] {},
+         QWidget* parent = nullptr );
+ 
+     static void run(
+-        const QFuture< void >& future,
++        const std::function< void() >& job,
+         const std::function< void() >& callback = [] {},
+         QWidget* parent = nullptr );
+ 
+ public slots:
+     void setVisible( bool visible ) override;
++    void reject() override {}  // Pulso: Esc does not stop the job
+ 
+ signals:
+     void visibilityChanged();

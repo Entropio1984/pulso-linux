@@ -16,7 +16,7 @@ palabra() { # la palabra "$1=..." de la línea del kernel
 
 # --- Idioma, teclado y hora ----------------------------------------------------
 case $(palabra pulso.idioma) in
-	en) LANG=en_US.UTF-8 consola=us xorg=us zona=UTC ;;
+	en) LANG=en_US.UTF-8 consola=us xorg=us zona=America/New_York ;;
 	pt) LANG=pt_BR.UTF-8 consola=br-abnt2 xorg=br zona=America/Sao_Paulo ;;
 	*) LANG=es_CO.UTF-8 consola=la-latin1 xorg=latam zona=America/Bogota ;;
 esac

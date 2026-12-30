@@ -74,7 +74,7 @@ fi
 abrir 1
 mkfs.fat -F 32 -n SYSTEM "$lazo" > /dev/null
 # Dice lo mismo que el sector de arranque que pone mkntfs.
-echo 'echo "This is not a bootable disk"; sleep 1000' > "$c"/texto
+printf 'echo "This is not a bootable disk"\nsleep 1000\n' > "$c"/texto
 grub-mkimage -O x86_64-efi -p / -c "$c"/texto -o "$c"/bootmgfw.efi echo sleep
 bcd > "$c"/BCD
 mmd -i "$lazo" ::EFI ::EFI/Boot ::EFI/Microsoft ::EFI/Microsoft/Boot
