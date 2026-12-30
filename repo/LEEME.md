@@ -69,9 +69,14 @@ de la USB.
 
 ### 3. La clave pública
 
-`pulso.pub.pem` sí se comparte: manda su contenido por el chat y entra al
-repositorio como `repo/pulso.pub.pem` en un PR. Antes de firmar, el flujo
-revisa que sea la pareja de la privada.
+`pulso.pub.pem` sí se comparte: entra al repositorio como
+`repo/pulso.pub.pem` en un PR. Antes de firmar, el flujo revisa que sea la
+pareja de la privada.
+
+Está desde el 30 de diciembre de 2026, con la huella
+`33:84:f1:c3:5c:49:1d:92:64:03:90:46:4f:27:27:57`. Los equipos la traen
+puesta: `pulso-base` la lleva en el formato de xbps
+(`srcpkgs/pulso-base/files/claves/`), y la CI revisa que sean la misma.
 
 > No actives **Enable release immutability** en los ajustes del
 > repositorio: con eso GitHub no deja cambiar el índice, y no se podría
@@ -125,7 +130,7 @@ no les llegaría nunca.
 | `indice.sh` | Agrega los paquetes al índice de xbps y los firma. Lo llama `firmar.sh` | |
 | `firmas.sh` | Revisa con `openssl` que la clave sea la pareja de la pública y que cada firma sea buena | |
 | `publicar.py` | Lee lo publicado, sube a la Release y cambia el índice sin borrarlo antes. También vuelve atrás | la CI y el flujo |
-| `clave-plist.py` | Pasa la clave pública al formato de xbps, para que los equipos la traigan puesta | las pruebas y, desde la parte 2, `pulso-base` |
+| `clave-plist.py` | Pasa la clave pública al formato de xbps, para que los equipos la traigan puesta | las pruebas; con lo que escribe se hizo la de `pulso-base` |
 
 Las pruebas están en [`pruebas/fase1`](../pruebas/fase1): `f1-1-firma.sh`,
 `f1-2-simulada.py` (corta la publicación en cada paso) y

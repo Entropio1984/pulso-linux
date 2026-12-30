@@ -117,7 +117,8 @@ revisión:
   puesta de antemano.
 - ✅ El archivo de la clave (`/var/db/xbps/keys/<huella>.plist`) sale de
   la clave pública con un script corto: la huella es la misma que calcula
-  xbps.
+  xbps. La de Pulso está en el repositorio desde el 30-12-2026 y va
+  puesta en `pulso-base`; F1-1 revisa que sea esa y ninguna otra.
 - ✅ xbps sigue las redirecciones de GitHub y retoma una descarga
   cortada.
 - ✅ **Si el índice falta un momento, nada se rompe:** el equipo sigue con
@@ -334,6 +335,12 @@ que entra. Con tres excepciones:
   UEFI. En BIOS no, porque GRUB le deja al kernel la pantalla en modo de
   texto. 🔎 Con `gfxpayload=keep` en esa entrada del menú el kernel
   tendría dónde dibujarla: se prueba con el menú de la ISO.
+- ✏️ ✅ **Y se ve desde el principio.** Si no hay controlador, Plymouth
+  espera 8 segundos por si aparece uno. En la CI el equipo ya estaba en la
+  pantalla de inicio para entonces, sin haber mostrado nada; con disco
+  cifrado, también se habría demorado el pedido de la clave. Con el modo
+  seguro elegido en el menú, ahora no espera. Si lo eligió el equipo solo
+  la espera sigue, porque lo decide después de abrir la animación.
 
 ### La pantalla de arranque (`pulso-plymouth`) ✏️ ✅
 
