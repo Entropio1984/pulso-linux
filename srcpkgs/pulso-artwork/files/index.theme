@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Pulso
+Comment=Pulso Linux
+
+[X-GNOME-Metatheme]
+GtkTheme=Pulso
+IconTheme=Pulso
+CursorTheme=Adwaita

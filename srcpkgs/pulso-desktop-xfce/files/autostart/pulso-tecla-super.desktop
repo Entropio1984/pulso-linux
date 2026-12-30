@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Super key opens the menu
+Name[es]=La tecla Super abre el menú
+Name[pt]=A tecla Super abre o menu
+Comment=Tapping the Super (Windows) key opens the applications menu
+Comment[es]=Al tocar la tecla Super (Windows) se abre el menú de aplicaciones
+Comment[pt]=Ao tocar na tecla Super (Windows) abre-se o menu de aplicativos
+Exec=xcape -e "Super_L=Alt_L|F1"
+Icon=preferences-desktop-keyboard
+OnlyShowIn=XFCE;
+NoDisplay=true

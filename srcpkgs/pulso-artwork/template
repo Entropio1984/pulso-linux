@@ -1,0 +1,36 @@
+# Template file for 'pulso-artwork'
+#
+# Lo que hace que un escritorio con GTK se vea como Pulso: el tema, los
+# fondos y el logo. El tema es el oscuro que ya traen GTK 3 y GTK 4, con
+# los colores de la marca (files/tema.py). Los archivos de files/fondos y
+# files/hicolor son del kit de marca, sin cambios (marca/LEEME.md).
+pkgname=pulso-artwork
+version=0.1.0
+revision=1
+hostmakedepends="gtk+3 gtk4 glib-devel python3"
+depends="pulso-icon-theme"
+short_desc="Pulso Linux theme, wallpapers and logo"
+maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
+license="GPL-3.0-or-later, LGPL-2.1-or-later"
+homepage="https://github.com/Entropio1984/pulso-linux"
+
+_tema() { # BIBLIOTECA CARPETA_DEL_RECURSO ARCHIVO
+	gresource extract /usr/lib/$1 $2/$3 | python3 "${FILESDIR}/tema.py" $2
+}
+
+do_build() {
+	_tema libgtk-3.so.0 /org/gtk/libgtk/theme/Adwaita gtk-contained-dark.css > gtk3.css
+	cat "${FILESDIR}/xfce.css" >> gtk3.css
+	_tema libgtk-4.so.1 /org/gtk/libgtk/theme/Default Default-dark.css > gtk4.css
+}
+
+do_install() {
+	vinstall "${FILESDIR}/index.theme" 644 usr/share/themes/Pulso
+	vinstall gtk3.css 644 usr/share/themes/Pulso/gtk-3.0 gtk.css
+	vinstall gtk4.css 644 usr/share/themes/Pulso/gtk-4.0 gtk.css
+
+	vmkdir usr/share/backgrounds/pulso
+	vcopy "${FILESDIR}/fondos/*" usr/share/backgrounds/pulso
+	vmkdir usr/share/icons
+	vcopy "${FILESDIR}/hicolor" usr/share/icons
+}

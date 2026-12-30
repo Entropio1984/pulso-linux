@@ -1,0 +1,4 @@
+#!/bin/sh
+# TRIM semanal: les dice a los SSD qué bloques quedaron libres.
+exec 2>&1
+exec /usr/libexec/pulso/tarea trim 7d fstrim -av

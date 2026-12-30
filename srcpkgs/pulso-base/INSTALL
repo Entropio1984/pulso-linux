@@ -1,0 +1,9 @@
+# El nombre del sistema está en archivos de base-files. Se escriben acá, y
+# el noextract de 10-pulso-trim.conf evita que una actualización de
+# base-files los devuelva a "Void".
+case "$ACTION" in
+post)
+	cp -f usr/share/pulso/os-release usr/lib/os-release
+	cp -f usr/share/pulso/issue etc/issue
+	;;
+esac

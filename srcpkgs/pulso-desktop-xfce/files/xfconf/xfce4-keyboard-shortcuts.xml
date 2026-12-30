@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Se suman a los de XFCE. La primera vez que alguien entra, XFCE copia todos
+     a su cuenta: un cambio aquí solo le llega a las cuentas nuevas. -->
+<channel name="xfce4-keyboard-shortcuts" version="1.0">
+  <property name="commands" type="empty">
+    <property name="default" type="empty">
+      <property name="&lt;Alt&gt;F1" type="string" value="xfce4-popup-whiskermenu"/>
+      <property name="&lt;Super&gt;l" type="string" value="xflock4"/>
+      <property name="&lt;Super&gt;i" type="string" value="xfce4-settings-manager"/>
+      <property name="&lt;Shift&gt;&lt;Super&gt;s" type="string" value="xfce4-screenshooter -r"/>
+    </property>
+  </property>
+  <property name="xfwm4" type="empty">
+    <property name="default" type="empty">
+      <property name="&lt;Super&gt;Left" type="string" value="tile_left_key"/>
+      <property name="&lt;Super&gt;Right" type="string" value="tile_right_key"/>
+      <property name="&lt;Super&gt;Up" type="string" value="maximize_window_key"/>
+      <property name="&lt;Super&gt;Down" type="string" value="hide_window_key"/>
+      <property name="&lt;Super&gt;d" type="string" value="show_desktop_key"/>
+      <!-- Cambian de área de trabajo, y se los quitan a los programas:
+           con Ctrl+F5, por ejemplo, el navegador recarga la página. -->
+      <property name="&lt;Primary&gt;F1" type="string" value=""/>
+      <property name="&lt;Primary&gt;F2" type="string" value=""/>
+      <property name="&lt;Primary&gt;F3" type="string" value=""/>
+      <property name="&lt;Primary&gt;F4" type="string" value=""/>
+      <property name="&lt;Primary&gt;F5" type="string" value=""/>
+      <property name="&lt;Primary&gt;F6" type="string" value=""/>
+      <property name="&lt;Primary&gt;F7" type="string" value=""/>
+      <property name="&lt;Primary&gt;F8" type="string" value=""/>
+      <property name="&lt;Primary&gt;F9" type="string" value=""/>
+      <property name="&lt;Primary&gt;F10" type="string" value=""/>
+      <property name="&lt;Primary&gt;F11" type="string" value=""/>
+      <property name="&lt;Primary&gt;F12" type="string" value=""/>
+    </property>
+  </property>
+</channel>

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Corre una tarea cada tanto. Es el "run" de los servicios pulso-trim y
+# pulso-cleanup: cuando termina, runit lo arranca de nuevo y vuelve a
+# esperar. La última vez queda en un archivo, así que si el equipo estuvo
+# apagado el día que tocaba, corre en el arranque siguiente.
+#
+# Uso: tarea NOMBRE CADA ORDEN [ARGUMENTO ...]     (CADA: 7d, 12h)
+NOMBRE=$1 CADA=$2
+shift 2
+MARCA=${PULSO_TAREAS:-/var/lib/pulso/tareas}/$NOMBRE
+# Que no compita con el arranque.
+ESPERA=${PULSO_ESPERA:-600}
+
+mkdir -p "${MARCA%/*}"
+snooze -H '*' -M '*' -S '*' -T "$CADA" -t "$MARCA" || exit
+encendido=$(cut -d. -f1 /proc/uptime)
+[ "$encendido" -ge "$ESPERA" ] || sleep $((ESPERA - encendido))
+nice -n 19 ionice -c 3 "$@"
+estado=$?
+[ "$estado" -eq 0 ] || echo "$NOMBRE terminó con el código $estado"
+# También si falló: si no, runit la repetiría cada segundo.
+touch "$MARCA"

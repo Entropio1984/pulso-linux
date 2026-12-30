@@ -14,15 +14,18 @@ que ya la tienen el cambio no les llegaría nunca.
 Uso:
   plan.py matriz [--publicado X] [--todo]
       Para GITHUB_OUTPUT: matriz=[{"paquete":..., "version":...,
-      "huella":..., "clave":..., "publicado": true|false}, ...]. Falla si
-      una plantilla publicada cambió sin subir su versión. --todo: compilar
-      todas. "clave" es la de la caché de GitHub: cambia con la plantilla,
-      con void-packages y con cada semana.
+      "huella":..., "clave":..., "antes":..., "publicado": true|false}, ...].
+      Falla si una plantilla publicada cambió sin subir su versión. --todo:
+      compilar todas. "clave" es la de la caché de GitHub: cambia con la
+      plantilla, con void-packages y con cada semana. "antes" son las otras
+      plantillas de Pulso que necesita, en orden: xbps-src pide que sus
+      dependencias ya estén compiladas.
   plan.py nuevas [--publicado X] [PLANTILLA ...]
       Nombres de las que falta publicar (de esas, o de todas).
   plan.py anotar PLANTILLA CARPETA
-      Escribe CARPETA/plantilla.json con los .xbps que hay en ella. Falla si
-      hay alguno que no es de esa plantilla.
+      Escribe CARPETA/plantilla.json con los .xbps que hay en ella. Los de
+      "antes" se borran, porque cada uno se publica desde su propio trabajo.
+      Falla si queda alguno que no es de esa plantilla.
   plan.py juntar CARPETA [--publicado X]
       Prepara lo que se firma. CARPETA/nuevos/ tiene una carpeta por
       plantilla, con su plantilla.json; se revisa que los paquetes sean los
@@ -92,15 +95,38 @@ def nombres(paquete):
                         and os.readlink(os.path.join(SRCPKGS, n)).rstrip("/") == paquete}
 
 
+def leer_plantilla(paquete, expresion):
+    """Una expresión de bash con las variables de la plantilla, que se lee
+    como la lee xbps-src."""
+    return subprocess.run(
+        ["bash", "-c", f'. "$1" >/dev/null 2>&1; echo "{expresion}"', "-", os.path.join(SRCPKGS, paquete, "template")],
+        capture_output=True, text=True, check=False).stdout.strip()
+
+
 def version(paquete):
-    """version_revision, leída por bash como la lee xbps-src."""
-    r = subprocess.run(
-        ["bash", "-c", '. "$1" >/dev/null 2>&1; printf "%s_%s" "$version" "$revision"', "-",
-         os.path.join(SRCPKGS, paquete, "template")],
-        capture_output=True, text=True, check=False).stdout
+    r = leer_plantilla(paquete, "${version}_${revision}")
     if not re.fullmatch(r"[^-_\s]+_[0-9]+", r):
         sys.exit(f"srcpkgs/{paquete}: no se pudo leer la versión ({r!r})")
     return r
+
+
+def necesita(paquete):
+    """Las otras plantillas de Pulso que necesita, en el orden en que se
+    compilan."""
+    plantilla_de = {n: p for p in plantillas() for n in nombres(p)}
+    orden = []
+
+    def visitar(p, camino):
+        for d in leer_plantilla(p, "$hostmakedepends $makedepends $depends").split():
+            d = plantilla_de.get(re.split("[<>=]", d)[0])
+            if d in camino and d != p:
+                sys.exit(f"Dependencia circular: {' '.join(camino)} {d}")
+            if d and d != p and d not in orden:
+                visitar(d, camino + [d])
+                orden.append(d)
+
+    visitar(paquete, [paquete])
+    return orden
 
 
 def huella(paquete):
@@ -136,7 +162,8 @@ def plan(publicado):
         if ya and antes.get("huella") != h:
             cambiadas.append(f"srcpkgs/{p} cambió, pero su versión sigue siendo {v}, que ya está "
                              "publicada. Sube \"revision\": si no, el cambio no llega a nadie.")
-        filas.append({"paquete": p, "version": v, "huella": h, "clave": clave(h), "publicado": ya})
+        filas.append({"paquete": p, "version": v, "huella": h, "clave": clave(h), "antes": " ".join(necesita(p)),
+                      "publicado": ya})
     if cambiadas:
         for c in cambiadas:
             print(f"::error title=Versión repetida::{c}")
@@ -222,6 +249,10 @@ def main():
 
     elif a.orden == "anotar":
         paquete, carpeta = a.resto
+        de_antes = {f"{n}-{version(p)}" for p in necesita(paquete) for n in nombres(p)}
+        for r in list(paquetes_en(carpeta)):
+            if os.path.basename(r).rsplit(".", 2)[0] in de_antes:
+                os.remove(os.path.join(carpeta, r))
         archivos = {r: sha256(os.path.join(carpeta, r)) for r in sorted(paquetes_en(carpeta))}
         v = version(paquete)
         suyos = {f"{n}-{v}" for n in nombres(paquete)}

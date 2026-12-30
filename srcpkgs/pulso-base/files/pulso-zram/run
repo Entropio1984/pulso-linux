@@ -1,0 +1,8 @@
+#!/bin/sh
+exec 2>&1
+[ ! -r /etc/pulso/memoria.conf ] || . /etc/pulso/memoria.conf
+export ZRAM_SIZE="${ZRAM_TAMANO:-50}" ZRAM_MAX_SIZE="${ZRAM_TOPE:-4096}" \
+	ZRAM_COMP_ALGORITHM="${ZRAM_ALGORITMO:-zstd}" ZRAM_PRIORITY=100
+# Si no se puede (un kernel sin zram), el equipo sigue sin ella.
+zramen make || echo "sin memoria comprimida"
+exec chpst -b pulso-zram pause
