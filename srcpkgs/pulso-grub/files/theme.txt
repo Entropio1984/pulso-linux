@@ -1,0 +1,44 @@
+# El menú de arranque de Pulso Linux, el mismo en la ISO y en el equipo
+# instalado. Las medidas van en porcentajes: sirve desde 800x600.
+desktop-image: "fondo.jpg"
+desktop-image-scale-method: "crop"
+desktop-color: "#070B1A"
+title-text: ""
+
+# Lo que se escribe mientras carga, y la consola (teclas c y e): debajo del
+# logo, que queda a la vista. GRUB exige lugar para 24 renglones; si no
+# entran con el borde, pone la consola en el medio, encima del logo.
+terminal-left: "0"
+terminal-top: "32%"
+terminal-width: "100%"
+terminal-height: "68%"
+terminal-border: "20"
+
++ boot_menu {
+	left = 22%
+	top = 37%
+	width = 56%
+	height = 50%
+	item_font = "Inter Regular 20"
+	item_color = "#C7D2E8"
+	selected_item_color = "#FFFFFF"
+	item_pixmap_style = "normal_*.png"
+	selected_item_pixmap_style = "elegido_*.png"
+	item_height = 24
+	item_padding = 8
+	item_spacing = 20
+	item_icon_space = 0
+	icon_width = 0
+	icon_height = 0
+	scrollbar = false
+}
+
+# Lo que falta para que arranque solo. Desaparece al tocar una tecla.
++ progress_bar {
+	id = "__timeout__"
+	left = 22%
+	top = 89%
+	width = 56%
+	bar_style = "espera_*.png"
+	highlight_style = "espera-lleno_*.png"
+}
