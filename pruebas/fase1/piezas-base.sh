@@ -164,6 +164,7 @@ fi
 #   sesion    hay una sesión gráfica
 #   cae       la pantalla de inicio se cae: cada vez que la miran es otro
 #             proceso, y su sesión a veces está y a veces no
+#   muere     se cae apenas abre: cada vez que la miran no hay proceso
 #   arregla   anda en cuanto la reinician
 #   tarde     aparece después del aviso
 # y en "ordenes" queda lo que se hizo.
@@ -180,6 +181,8 @@ case $1 in
 		elif [ -e "$ESCENA/cae" ]; then
 			echo $((n + 1)) > "$pid"
 			[ $((n % 2)) = 0 ] || echo "c2 990 lightdm seat0"
+		elif [ -e "$ESCENA/muere" ]; then
+			: > "$pid"
 		fi ;;
 	show-session) if [ "$2" = c2 ]; then echo x11; else echo tty; fi ;;
 esac
@@ -249,6 +252,7 @@ escena ninguno normal es_CO.UTF-8 1 "$login" -servicios/lightdm
 escena sin-controlador normal es_CO.UTF-8 7 "$login" -dri/card0 arregla
 escena se-cae normal es_CO.UTF-8 7 "$login" cae
 escena se-cae-seguro seguro pt_BR.UTF-8 2 "$login" cae
+escena muere normal es_CO.UTF-8 7 "$login" muere
 escena tarde normal en_US.UTF-8 7 "$login" tarde
 escena adentro normal es_CO.UTF-8 1 $$ cae
 wait "${escenas[@]}"
@@ -264,6 +268,9 @@ else
 	falla "no quedó en modo seguro: $(cat "$T/escenas/sin-controlador/run/pulso/video")"
 fi
 quedo se-cae "si se cae siempre, la detiene, avisa y muestra la consola 1" \
+	"down lightdm,restart agetty-tty1,chvt 1," "El escritorio no pudo arrancar." \
+	"Reinicia el equipo con Ctrl+Alt+Supr y elige el modo gráfico seguro en el"
+quedo muere "si se cae apenas abre, también" \
 	"down lightdm,restart agetty-tty1,chvt 1," "El escritorio no pudo arrancar." \
 	"Reinicia el equipo con Ctrl+Alt+Supr y elige el modo gráfico seguro en el"
 quedo se-cae-seguro "en modo seguro dice dónde mirar, en portugués, y no mueve a quien está en la consola 2" \

@@ -43,7 +43,9 @@ sesion_grafica() {
 
 # Espera a una sesión gráfica que dure: tres miradas seguidas, porque si
 # Xorg se cae y vuelve a empezar también hay una, cada vez por un momento.
-# Deja en "caidas" las veces que la pantalla de inicio arrancó de nuevo.
+# Deja en "caidas" cuántas veces miró y la pantalla de inicio era otro
+# proceso, o no había ninguno: si se cae apenas abre, casi siempre se la
+# encuentra en el segundo que runit espera para volver a abrirla.
 llega() { # SEGUNDOS
 	seguidas=0 caidas=0
 	proceso=$(cat "$gestor/supervise/pid" 2> /dev/null)
@@ -53,7 +55,7 @@ llega() { # SEGUNDOS
 		if sesion_grafica; then seguidas=$((seguidas + 1)); else seguidas=0; fi
 		[ "$seguidas" -lt 3 ] || return 0
 		p=$(cat "$gestor/supervise/pid" 2> /dev/null)
-		[ "$p" = "$proceso" ] || caidas=$((caidas + 1))
+		if [ -z "$p" ] || [ "$p" != "$proceso" ]; then caidas=$((caidas + 1)); fi
 		proceso=$p
 	done
 	return 1
