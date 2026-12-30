@@ -180,16 +180,16 @@ revisión:
 | Nombre del sistema (`/usr/lib/os-release`, `/etc/issue`) | El archivo es de `base-files`. `pulso-base` lo escribe al instalarse, y un `noextract` evita que una actualización lo pise y que `xbps-pkgdb -a` se queje de él. `ID=pulso`, `ID_LIKE=void` | ✏️ ✅ |
 | Repositorios y clave | `00-pulso.conf`, la clave, y los cuatro repositorios de Void | ✅ |
 | Recorte | `10-pulso-trim.conf`: ayuda, manuales, firmware de servidores (#14, #15) | ✅ |
-| Memoria | Servicios propios `pulso-zram` (`zstd`, 50 %, sin pasar de 4 GiB) y `pulso-earlyoom`, que usan los programas de Void. Sus ajustes van en `/etc/pulso/memoria.conf` | ✏️ 📖 |
-| Kernel | `sysctl` en `/usr/lib/sysctl.d/`; lo que no es `sysctl` (MGLRU, `dirty_bytes` según la RAM) en la etapa 1 de runit. Las páginas gigantes no se tocan: el kernel de Void ya las trae en `madvise` | ✏️ 📖 |
-| Tareas | `pulso-trim` y `pulso-cleanup`, con `snooze -t`. Esperan 10 minutos tras el arranque y corren con prioridad baja | 📖 |
-| `/tmp` | Se vacía en cada arranque. Void no lo hace, y en un sistema instalado `/tmp` está en el disco | ✏️ 📖 |
+| Memoria | Servicios propios `pulso-zram` (`zstd`, 50 %, sin pasar de 4 GiB) y `pulso-earlyoom`, que usan los programas de Void. Sus ajustes van en `/etc/pulso/memoria.conf` | ✏️ ✅ |
+| Kernel | `sysctl` en `/usr/lib/sysctl.d/`; lo que no es `sysctl` (MGLRU, `dirty_bytes` según la RAM) en la etapa 1 de runit. Las páginas gigantes no se tocan: el kernel de Void ya las trae en `madvise` | ✏️ ✅ |
+| Tareas | `pulso-trim` y `pulso-cleanup`, con `snooze -t`. Esperan 10 minutos tras el arranque y corren con prioridad baja | ✅ |
+| `/tmp` | Se vacía en cada arranque. Void no lo hace, y en un sistema instalado `/tmp` está en el disco | ✏️ ✅ |
 | Arranque | dracut del #18, sin nouveau (pesa más de 100 MiB con su firmware y carga antes de elegir el modo de video), y cierre de Plymouth al final de la etapa 1 | ✅ |
 | Sonido | Los enlaces de PipeWire (2.2) | ✅ |
-| Discos | Regla de `udev` con BFQ para los mecánicos (#41) | 📖 |
-| Lista de servicios | Una carpeta, `/usr/share/pulso/servicios/`, con un archivo por paquete: así cada escritorio agrega el de su pantalla de inicio. La leen la ISO, `--post-copia` y las pruebas. `elogind` y `polkitd` no van: los arranca D-Bus (#22) | ✏️ 📖 |
+| Discos | Regla de `udev` con BFQ para los mecánicos (#41) | ✅ |
+| Lista de servicios | Una carpeta, `/usr/share/pulso/servicios/`, con un archivo por paquete: así cada escritorio agrega el de su pantalla de inicio. La leen la ISO, `--post-copia` y las pruebas. `elogind` y `polkitd` no van: los arranca D-Bus (#22) | ✏️ ✅ |
 | Sesiones | Al cerrar la sesión se cierran todos sus programas (`KillUserProcesses=yes`). Void lo trae apagado, y PipeWire quedaría corriendo y se cruzaría con el de la sesión siguiente | ✏️ ✅ |
-| Modo gráfico seguro | El script de la etapa 1 que lee `pulso.video=`, elige según la gráfica y escribe en `/run/pulso/` lo que Xorg y LightDM tienen que cargar. Un módulo de dracut hace que el initramfs tampoco cargue controladores. Lo usan igual la live y el sistema instalado (reglas en la sección 4) | ✏️ 📖 |
+| Modo gráfico seguro | El script de la etapa 1 que lee `pulso.video=`, elige según la gráfica y escribe en `/run/pulso/` lo que Xorg y LightDM tienen que cargar. Un módulo de dracut hace que el initramfs tampoco cargue controladores. Lo usan igual la live y el sistema instalado (reglas en la sección 4) | ✏️ ✅ |
 | Dependencias | Lo que el sistema instalado necesita aunque el instalador también lo use: GRUB para BIOS y para UEFI (`grub`, `grub-x86_64-efi`, `grub-i386-efi`, `efibootmgr`), `os-prober`, `cryptsetup`, `e2fsprogs`, `dosfstools`. Si solo colgaran de `pulso-live` se irían con él, y un disco cifrado no abriría después del siguiente kernel | ✏️ 📖 |
 
 ### Regla: ningún archivo de otro paquete ✏️ ✅
@@ -225,12 +225,21 @@ listas de archivos, porque xbps no alcanza.
 - ✏️ **`logind-check-graphical=false` se escribe solo en modo seguro.** En
   modo normal LightDM sigue esperando a que la gráfica esté lista, y no
   puede abrir Xorg antes que DRM.
-- ✏️ 📖 **`XDG_CONFIG_DIRS`** se pone en
+- ✏️ ✅ **`XDG_CONFIG_DIRS`** se pone en
   `/etc/profile.d/50-pulso-xdg.sh`, que antepone `/etc/xdg/pulso` a lo
-  que haya. No toca `/etc/lightdm/Xsession`, que es de Void, y sirve
-  igual para `startx`, LXQt y Plasma. Falta ver, con el paquete de Void,
-  que esa sesión lea `/etc/profile`; si no lo hace, un script de sesión
-  de Pulso lo carga y después llama al de Void.
+  que haya. No toca `/etc/lightdm/Xsession`, que es de Void y lee ese
+  archivo, y sirve igual para `startx`, LXQt y Plasma.
+- ✏️ ✅ **La pantalla de inicio salía en inglés:** runit arranca los
+  servicios sin idioma. El de LightDM lee `/etc/sv/lightdm/conf` antes de
+  abrirlo. Void no lo trae; lo pone este paquete, con el idioma de
+  `/etc/locale.conf`. El selector de idioma de esa pantalla no va: en Void
+  la sesión usa siempre el del sistema, y elegir otro no cambiaba nada.
+- ✏️ ✅ **Las carpetas personales salían en inglés** (`Downloads` y no
+  `Descargas`). `xdg-user-dirs` 0.20 busca sus traducciones en la primera
+  carpeta de `XDG_DATA_DIRS` que tenga una `locale`, y Void trae vacía
+  `/usr/local/share/locale`. El mismo `50-pulso-xdg.sh` antepone una
+  carpeta de Pulso con un enlace a las traducciones del sistema. El error
+  es de ese programa: cuando lo corrija, el enlace sobra.
 
 ### El aspecto, en dos paquetes propios ✏️
 
@@ -565,7 +574,7 @@ seis últimas filas son de la segunda y la tercera vuelta.
 | La espera del candado | ✅ Se sabe qué programa lo tiene, y cancelar la espera no cambia nada | Dos minutos, aviso y botón |
 | Argon2id al arrancar con 2 GiB | 📖 Usa entre 64 MiB y 1 GiB de RAM de verdad | F1-10 prueba crear el disco y abrirlo; el límite, en la última fila |
 | `os-prober` en el `chroot` | 📖 Necesita `/run/udev`, que ya se montaba | Encendido en GRUB, instalado siempre, F1-12 en BIOS y UEFI |
-| `XDG_CONFIG_DIRS` en `profile.d` | 📖 Falta verlo con el LightDM de Void | Cambiado, con una salida si esa sesión no lee `/etc/profile` |
+| `XDG_CONFIG_DIRS` en `profile.d` | ✅ La sesión que abre el LightDM de Void lo lee | Cambiado |
 | Calamares solo dentro de `pulso-live` | ✅ Se va con él y no toca lo marcado a mano | Además, `cryptsetup` y otros tres pasan a `pulso-base`, para que no se vayan con Calamares |
 | `pulso.video=seguro` como única marca | | Nada fijo en `/etc/X11` |
 | nouveau al suspender el K53SV | | Se mira aparte en F1-16, con `nouveau.runpm=0` como segundo intento |

@@ -84,4 +84,6 @@ do_install() {
 	vinstall ${FILESDIR}/elogind.conf 644 etc/elogind/logind.conf.d 50-pulso.conf
 	vinstall ${FILESDIR}/xdg.sh 644 etc/profile.d 50-pulso-xdg.sh
 	vmkdir etc/xdg/pulso
+	vmkdir usr/share/pulso/xdg
+	ln -s ../../locale ${DESTDIR}/usr/share/pulso/xdg/locale
 }

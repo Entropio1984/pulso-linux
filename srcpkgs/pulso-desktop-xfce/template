@@ -21,6 +21,7 @@ short_desc="Pulso Linux XFCE desktop"
 maintainer="Julián <173747797+Entropio1984@users.noreply.github.com>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/Entropio1984/pulso-linux"
+conf_files="/etc/sv/lightdm/conf"
 
 do_install() {
 	local f
@@ -39,6 +40,7 @@ do_install() {
 	# Pantalla de inicio. Lo que alguien ponga en /etc/lightdm gana.
 	vinstall ${FILESDIR}/lightdm.conf 644 usr/share/lightdm/lightdm.conf.d 50-pulso.conf
 	vinstall ${FILESDIR}/greeter.conf 644 usr/share/lightdm/lightdm-gtk-greeter.conf.d 50-pulso.conf
+	vinstall ${FILESDIR}/lightdm-servicio.conf 644 etc/sv/lightdm conf
 
 	# Modo gráfico seguro: Xorg y LightDM no miran /run. La etapa 1 escribe
 	# siempre los dos archivos (/usr/libexec/pulso/video, de pulso-base).
