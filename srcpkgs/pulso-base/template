@@ -34,8 +34,12 @@ do_install() {
 	for f in ${FILESDIR}/xbps.d/*.conf; do
 		vinstall "$f" 644 etc/xbps.d
 	done
+	# "if" y no "||": en xbps-src vinstall es un alias de dos órdenes, y el
+	# "||" frenaría solo la primera.
 	for f in ${FILESDIR}/claves/*.plist; do
-		[ ! -e "$f" ] || vinstall "$f" 644 var/db/xbps/keys
+		if [ -e "$f" ]; then
+			vinstall "$f" 644 var/db/xbps/keys
+		fi
 	done
 
 	# Arranque.
